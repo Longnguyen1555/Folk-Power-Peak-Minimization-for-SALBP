@@ -1,0 +1,15 @@
+Bài toán cân bằng dây chuyền lắp ráp với mục tiêu tối thiểu hóa đỉnh công suất
+(Simple Assembly Line Balancing Problem with Power Peak Minimization, SALB3PM)
+đồng thời quyết định trạm thực hiện và thời điểm bắt đầu của từng tác vụ.
+Số trạm và thời gian chu kỳ được cho trước; mỗi tác vụ có thời lượng, công suất
+và các quan hệ trước sau. Mục tiêu là giảm công suất tổng lớn nhất trong một chu kỳ,
+trong khi mỗi tác vụ được thực hiện liên tục đúng một lần và mỗi trạm không xử lý
+hai tác vụ đồng thời. Báo cáo trình bày lại định nghĩa, mô hình quy hoạch tuyến tính
+nguyên, mô hình MaxSAT đơn vị và mô hình MaxSAT nhị phân của Zheng, Cherif và
+Shibasaki. Trên nền tảng đó, báo cáo mô tả phần triển khai sử dụng mã hóa pairwise
+và staircase, mạch mục tiêu nhị phân dùng chung, ràng buộc giả Boolean được chuyển
+sang CNF bằng Binary Merger, cùng các chiến lược Multiple SAT, Incremental SAT,
+Binary SAT và cắt tập tác vụ quá tải. Tính đúng được giải thích thông qua phép chiếu
+nghiệm Boolean về lịch hợp lệ và điều kiện chứng nhận tối ưu bằng UNSAT hoặc cận
+dưới. Phần thực nghiệm được dành trống để bổ sung kết quả; báo cáo hiện tại không
+đưa ra khẳng định về ưu thế thời gian chạy hay số bộ dữ liệu giải tối ưu.

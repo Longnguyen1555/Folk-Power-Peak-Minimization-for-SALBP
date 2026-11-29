@@ -1,0 +1,1048 @@
+% !TeX program = xelatex
+% Biên dịch: xelatex -interaction=nonstopmode report_power_peaks.tex (hai lần).
+% Một tệp nguồn tự chứa; cần bộ Elsevier CAS (cas-sc.cls) và XeLaTeX.
+% Đối chiếu mã nguồn cục bộ ngày 23/11/2026; Git HEAD: 899efa8.
+% Các trường tác giả/đơn vị để người viết điền; không tự gán danh tính.
+\documentclass[a4paper,fleqn]{cas-sc}
+\usepackage[no-math]{fontspec}
+\setmainfont{Times New Roman}
+\setsansfont{Arial}
+\setmonofont{Consolas}[Scale=MatchLowercase]
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{amsthm}
+\usepackage{tabularx}
+\usepackage{xurl}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\newtheorem{proposition}{Mệnh đề}
+\newtheorem{lemma}{Bổ đề}
+\renewcommand{\proofname}{Chứng minh}
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
+\floatname{algorithm}{Thuật toán}
+\newcommand{\LB}{\mathrm{LB}}
+\newcommand{\UB}{\mathrm{UB}}
+\newcommand{\peak}{W_{\mathrm{peak}}}
+\newcommand{\opt}{W^{*}}
+\newcommand{\binU}{\mathrm{binU}}
+\newcommand{\True}{\top}
+\newcommand{\False}{\bot}
+\newcommand{\ind}{\mathbf{1}}
+\DeclareMathOperator{\cost}{cost}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\hypersetup{pdftitle={Tối thiểu hóa đỉnh công suất trong cân bằng dây chuyền lắp ráp},
+ pdfauthor={Nhóm thực hiện},pdfsubject={Báo cáo SALB3PM}}
+\setlength{\emergencystretch}{2em}
+\shorttitle{SAT và MaxSAT cho SALB3PM}
+\shortauthors{Nhóm thực hiện}
+
+\begin{document}
+\let\WriteBookmarks\relax
+\let\printorcid\relax
+\def\floatpagepagefraction{1}
+\def\textpagefraction{.001}
+\title[mode=title]{Tối thiểu hóa đỉnh công suất trong cân bằng dây chuyền lắp ráp:\texorpdfstring{\\}{ } mô hình MaxSAT và các cải tiến mã hóa SAT}
+\author[1]{[Họ và tên các thành viên]}
+\affiliation[1]{organization={[Lớp, khoa và trường]},country={Việt Nam}}
+
+\begin{abstract}
+Bài toán cân bằng dây chuyền lắp ráp với mục tiêu tối thiểu hóa đỉnh công suất
+(Simple Assembly Line Balancing Problem with Power Peak Minimization, SALB3PM)
+đồng thời quyết định trạm thực hiện và thời điểm bắt đầu của từng tác vụ.
+Số trạm và thời gian chu kỳ được cho trước; mỗi tác vụ có thời lượng, công suất
+và các quan hệ trước sau. Mục tiêu là giảm công suất tổng lớn nhất trong một chu kỳ,
+trong khi mỗi tác vụ được thực hiện liên tục đúng một lần và mỗi trạm không xử lý
+hai tác vụ đồng thời. Báo cáo trình bày lại định nghĩa, mô hình quy hoạch tuyến tính
+nguyên, mô hình MaxSAT đơn vị và mô hình MaxSAT nhị phân của Zheng, Cherif và
+Shibasaki. Trên nền tảng đó, báo cáo mô tả phần triển khai sử dụng mã hóa pairwise
+và staircase, mạch mục tiêu nhị phân dùng chung, ràng buộc giả Boolean được chuyển
+sang CNF bằng Binary Merger, cùng các chiến lược Multiple SAT, Incremental SAT,
+Binary SAT và cắt tập tác vụ quá tải. Tính đúng được giải thích thông qua phép chiếu
+nghiệm Boolean về lịch hợp lệ và điều kiện chứng nhận tối ưu bằng UNSAT hoặc cận
+dưới. Phần thực nghiệm được dành trống để bổ sung kết quả; báo cáo hiện tại không
+đưa ra khẳng định về ưu thế thời gian chạy hay số bộ dữ liệu giải tối ưu.
+\end{abstract}
+\begin{keywords}
+SALB3PM \sep cân bằng dây chuyền \sep đỉnh công suất \sep SAT \sep MaxSAT
+\sep staircase encoding \sep incremental SAT \sep pseudo-Boolean
+\end{keywords}
+% CAS đặt hộp từ khóa trong một hbox rộng 0 để ghép cạnh abstract.
+% Chỉ bỏ cảnh báo tràn có chủ ý này khi dựng trang tiêu đề.
+\hfuzz=120pt
+\maketitle
+\hfuzz=.2pt
+
+\section{Introduction}
+Một dây chuyền lắp ráp đơn giản gồm các trạm được đánh số theo thứ tự di chuyển
+của sản phẩm. Tại mỗi chu kỳ, các trạm vận hành song song trên những sản phẩm ở
+các vị trí khác nhau của dây chuyền. Vì vậy, tổng công suất tức thời phụ thuộc
+không chỉ vào việc giao tác vụ cho trạm nào mà còn vào lịch thực hiện trong từng
+trạm. Hai phương án có cùng tải thời gian trên mỗi trạm vẫn có thể tạo ra các
+đỉnh công suất khác nhau nếu các tác vụ có công suất lớn được bố trí trùng nhau
+hoặc lệch nhau trong chu kỳ.
+
+SALBP-1 tối thiểu hóa số trạm khi thời gian chu kỳ cố định; SALBP-2 tối thiểu hóa
+thời gian chu kỳ khi số trạm cố định. Trong SALB3PM, cả hai đại lượng này được
+cố định và hàm mục tiêu là công suất tổng lớn nhất theo thời gian. Gianessi,
+Delorme và Masmoudi giới thiệu bài toán và mô hình ILP \cite{gianessi2019}.
+Py và cộng sự phát triển cách giải SAT lặp có bổ sung các ràng buộc cấm đồng
+thời những tập tác vụ gây quá tải \cite{py2024}. Zheng, Cherif và Shibasaki
+đề xuất mô hình MaxSAT, sau đó thay các biến mục tiêu đơn vị bằng biểu diễn
+nhị phân \cite{zheng2024}.
+
+Giảm đỉnh công suất có ý nghĩa đối với yêu cầu công suất cấp điện và các chi phí
+phụ thuộc vào công suất cực đại. Tuy nhiên, trong mô hình mỗi tác vụ có thời
+lượng và công suất cố định, tổng điện năng xử lý tác vụ không đổi giữa các lịch
+hợp lệ. Vì thế, báo cáo phân biệt rõ \emph{công suất đỉnh} và \emph{điện năng};
+không suy diễn rằng mọi lịch có đỉnh thấp hơn đều tiêu thụ ít điện năng hơn.
+
+Báo cáo sử dụng bài \emph{Optimizing Power Peaks in Simple Assembly Line
+Balancing through Maximum Satisfiability} \cite{zheng2024}, được lưu trong tệp
+\code{9 - Power Peaks Minimization in SALBP.pdf}, làm tài liệu chính. Các công
+thức gốc được gắn nhãn riêng để người đọc đối chiếu; phần cải tiến được mô tả
+tách biệt và dựa trên mã nguồn hiện có của dự án. Biểu diễn nhị phân và Binary
+Merger là các kỹ thuật đã có trong bài báo chính, không được nhận là đóng góp
+mới của nhóm. Các mở rộng triển khai được tập trung vào staircase cho miền
+trạm/thời gian, liên kết hoạt động hai chiều, tái sử dụng mạch mục tiêu trong
+Incremental SAT và cơ chế kiểm tra nghiệm độc lập.
+
+Cấu trúc báo cáo tuân theo mẫu bài báo một cột Elsevier: Mục~2 trình bày nền
+tảng và các mô hình gốc; Mục~3 trình bày mã hóa và cách giải chính xác; Mục~4
+dành cho thực nghiệm; Mục~5 kết luận. Phụ lục bổ sung chứng minh, quy tắc
+tiền xử lý và ánh xạ giữa các thành phần toán học với mã nguồn.
+
+\section{Background}
+\subsection{Problem definition and assumptions}
+Cho tập tác vụ $N=\{1,\ldots,n\}$, tập trạm $S=\{1,\ldots,m\}$ và thời gian
+chu kỳ $c\in\mathbb{Z}_{>0}$. Tác vụ $i$ có thời lượng
+$t_i\in\{1,\ldots,c\}$ và công suất $w_i\in\mathbb{Z}_{>0}$. Theo ký hiệu
+của bài báo \cite{zheng2024}, các tập thời gian là
+\begin{equation}
+ T=\{0,\ldots,c-1\},\qquad T^i=\{0,\ldots,c-t_i\}.
+ \label{eq:time}
+\end{equation}
+Đồ thị có hướng không chu trình $G=(N,P)$ biểu diễn quan hệ trước sau;
+$(i,j)\in P$, hay $i\prec j$, yêu cầu tác vụ $i$ ở một trạm không muộn hơn
+trạm của $j$. Nếu hai tác vụ cùng trạm, $i$ phải hoàn tất trước khi $j$ bắt đầu.
+
+Một lịch $\sigma=(k_i,s_i)_{i\in N}$ gồm trạm $k_i\in S$ và thời điểm bắt đầu
+$s_i\in T^i$. Tác vụ thực hiện liên tục, không bị ngắt, trên khoảng nửa mở
+$[s_i,s_i+t_i)$. Các giả thiết này cho phép có thời gian nhàn rỗi giữa các tác
+vụ và không đưa thêm công suất nền, thời gian chuẩn bị hay chế độ tắt/mở thiết
+bị. Một lịch hợp lệ thỏa
+\begin{align}
+ k_i&\le k_j &&\forall(i,j)\in P,\label{eq:stationprec}\\
+ k_i=k_j&\Longrightarrow s_i+t_i\le s_j
+ &&\forall(i,j)\in P,\label{eq:timeprec}\\
+ k_i=k_j&\Longrightarrow
+ \bigl(s_i+t_i\le s_j\ \lor\ s_j+t_j\le s_i\bigr)
+ &&\forall i<j.\label{eq:nonoverlap}
+\end{align}
+Không áp đặt $s_i+t_i\le s_j$ cho mọi cung ở hai trạm khác nhau: trong trạng
+thái dây chuyền vận hành theo chu kỳ, các trạm đang xử lý các sản phẩm khác
+nhau và có thể hoạt động đồng thời.
+
+Với $a_{i,t}(\sigma)=\ind\{s_i\le t<s_i+t_i\}$, công suất và hàm mục tiêu là
+\begin{equation}
+ p_\sigma(t)=\sum_{i\in N}w_i a_{i,t}(\sigma),\qquad
+ \peak(\sigma)=\max_{t\in T}p_\sigma(t),\qquad
+ \opt=\min_{\sigma\text{ hợp lệ}}\peak(\sigma).
+ \label{eq:objective}
+\end{equation}
+Đây là cực đại của \emph{tổng} công suất các trạm tại cùng một thời điểm,
+không phải tổng các cực đại độc lập của từng trạm.
+
+\begin{table}[pos=H]
+\caption{Các ký hiệu chính. Chỉ số thời gian bắt đầu từ 0; chỉ số tác vụ và trạm trong báo cáo bắt đầu từ 1.}
+\label{tab:notation}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Ký hiệu & Ý nghĩa\\\midrule
+$N,S,P$ & Tập tác vụ, tập trạm và tập cung trước sau.\\
+$t_i,w_i,c$ & Thời lượng, công suất tác vụ và thời gian chu kỳ.\\
+$T,T^i$ & Các khe thời gian và các thời điểm bắt đầu hợp lệ của tác vụ $i$.\\
+$X_{i,k},B_{i,t},A_{i,t}$ & Biến gán trạm, bắt đầu chính xác và hoạt động.\\
+$U_j,\binU_j$ & Biến mục tiêu dạng đơn vị và nhị phân trong bài báo chính.\\
+$Q_{i,k},H_{i,t}$ & Biến ngưỡng trạm và thời điểm bắt đầu trong staircase.\\
+$e_r,V$ & Bit mục tiêu dùng trong triển khai và giá trị nguyên do các bit biểu diễn.\\
+$\LB,\UB,b$ & Cận dưới, cận trên hợp lệ và đỉnh tốt nhất đã tìm được.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Illustrative instance and objective bounds}
+Ví dụ ở Hình~1 của \cite{zheng2024} có $n=4,m=3,c=5$,
+\begin{equation}
+ (t_1,t_2,t_3,t_4)=(3,2,2,5),\quad
+ (w_1,w_2,w_3,w_4)=(4,3,4,2),\quad
+ P=\{(1,2),(1,3),(2,4),(3,4)\}.
+ \label{eq:example}
+\end{equation}
+Đặt tác vụ 1, 2 ở trạm 1 với $s_1=0,s_2=3$ và tác vụ 4 ở trạm 3 với
+$s_4=0$. Nếu tác vụ 3 ở trạm 2 bắt đầu tại $s_3=0$, hồ sơ công suất là
+$(10,10,6,5,5)$ và đỉnh bằng 10. Dịch tác vụ 3 sang $s_3=3$ tạo hồ sơ
+$(6,6,6,9,9)$ và đỉnh bằng 9. Hai lịch đều hợp lệ và có cùng điện năng bằng
+36 đơn vị khi mỗi khe có độ dài một đơn vị. Đây là ví dụ giải thích mô hình,
+không phải kết quả thực nghiệm của dự án.
+
+\begin{figure}[pos=htbp]
+\centering
+\begin{tikzpicture}[x=.95cm,y=.56cm,font=\small]
+\foreach \off/\lab in {0/{(a) Đỉnh 10},8/{(b) Đỉnh 9}} {
+ \begin{scope}[xshift=\off cm]
+ \node[anchor=west,font=\bfseries] at (0,4.2) {\lab};
+ \foreach \y/\k in {3/1,2/2,1/3}{
+  \node[left] at (0,\y+.35) {Trạm \k};
+  \draw[gray!45] (0,\y) grid[xstep=1,ystep=.7] (5,\y+.7);
+ }
+ \filldraw[fill=blue!14] (0,3) rectangle (3,3.7);
+ \node at (1.5,3.35) {$1$};
+ \filldraw[fill=orange!20] (3,3) rectangle (5,3.7);
+ \node at (4,3.35) {$2$};
+ \filldraw[fill=gray!20] (0,1) rectangle (5,1.7);
+ \node at (2.5,1.35) {$4$};
+ \foreach \t in {0,...,5} \node[below] at (\t,.8) {\t};
+ \node[below] at (2.5,.2) {Thời gian};
+ \end{scope}
+}
+\filldraw[fill=green!18] (0,2) rectangle (2,2.7);
+\node at (1,2.35) {$3$};
+\begin{scope}[xshift=8cm]
+\filldraw[fill=green!18] (3,2) rectangle (5,2.7);
+\node at (4,2.35) {$3$};
+\end{scope}
+\end{tikzpicture}
+\caption{Hai lịch được dựng lại từ dữ liệu ví dụ của bài báo chính. Dời tác vụ 3 làm giảm chồng lấn công suất giữa các trạm.}
+\label{fig:example}
+\end{figure}
+
+Bài báo \cite{zheng2024}, Mục~III-A, sử dụng các cận
+\begin{equation}
+ \LB=\max_{i\in N}w_i,\qquad
+ \UB=\sum_{w_i\in W_m}w_i,
+ \label{eq:bounds}
+\end{equation}
+trong đó $W_m$ gồm $m$ giá trị công suất lớn nhất, có giữ số lần xuất hiện;
+nếu $m>n$ thì lấy toàn bộ $n$ giá trị. Cận dưới đúng vì mỗi tác vụ phải chạy
+ít nhất một lần. Cận trên đúng vì tối đa một tác vụ hoạt động trên mỗi trạm,
+nên tối đa $\min(m,n)$ tác vụ hoạt động đồng thời. Cận trên này không bảo đảm
+rằng tồn tại lịch hợp lệ; nó chỉ chặn đỉnh của mọi lịch hợp lệ.
+
+Với ví dụ~\eqref{eq:example}, $\LB=4$ và $\UB=11$. Có thể xác nhận giá trị 9
+bằng lập luận riêng cho ví dụ: tác vụ 4 chiếm trọn một trạm; ba tác vụ còn lại
+có tổng thời lượng 7 nên phải dùng cả hai trạm còn lại. Tác vụ 1 có độ dài 3
+và trước cả 2 lẫn 3, nên không thể ghép cả ba lên một trạm và không thể đặt
+2, 3 cùng trạm trước một tác vụ 1 ở trạm sau. Các cách phân nhóm khả thi là
+$\{1,2\}\mid\{3\}$, $\{1,3\}\mid\{2\}$ hoặc
+$\{1\}\mid\{2,3\}$. Trường hợp thứ nhất buộc tác vụ 3 chồng ít nhất một
+khe với 1 hoặc 2, cho tải ít nhất $\min(4+4+2,3+4+2)=9$; trường hợp thứ hai
+cho ít nhất $4+3+2=9$; trường hợp thứ ba buộc 1 chồng với 2 hoặc 3, cũng cho
+ít nhất 9. Kết hợp lịch đỉnh 9 ở trên thu được tối ưu 9.
+
+\subsection{ILP formulation reproduced from the main paper}
+Hình~2 của \cite{zheng2024} nhắc lại mô hình ILP của \cite{gianessi2019}.
+Dưới đây giữ nguyên cấu trúc và nhãn ILP-1 đến ILP-9. $X_{i,k}=1$ khi tác vụ
+$i$ ở trạm $k$; $B_{i,t}=1$ khi tác vụ $i$ bắt đầu tại $t$; $W_{\max}$ là
+biến nguyên chặn trên công suất. Quy ước $B_{i,\tau}=0$ nếu $\tau\notin T^i$,
+và tổng trên miền rỗng bằng 0, làm rõ các tổng có chỉ số âm trong bản gốc.
+\begin{align}
+ \min\quad &W_{\max} \tag{ILP-1}\label{ilp:1}\\
+ \sum_{k\in S}X_{j,k}&=1 &&\forall j\in N,\tag{ILP-2}\label{ilp:2}\\
+ \sum_{j\in N}t_jX_{j,k}&\le c &&\forall k\in S,\tag{ILP-3}\label{ilp:3}\\
+ X_{j,k}&\le\sum_{h\in S:h\le k}X_{i,h}
+ &&\forall(i,j)\in P,\ k\in S,\tag{ILP-4}\label{ilp:4}\\
+ \sum_{t\in T^j}B_{j,t}&=1 &&\forall j\in N,\tag{ILP-5}\label{ilp:5}\\
+ B_{j,t}&\le\sum_{\tau=0}^{t-t_i}B_{i,\tau}+2-X_{i,k}-X_{j,k}
+ &&\forall(i,j)\in P,\ k\in S,\ t\in T^j,
+ \tag{ILP-6}\label{ilp:6}\\
+ X_{i,k}+X_{j,k}
+ +\sum_{\tau=t-t_i+1}^{t}B_{i,\tau}
+ +\sum_{\tau=t-t_j+1}^{t}B_{j,\tau}&\le3
+ &&\forall i<j,\ k\in S,\ t\in T,
+ \tag{ILP-7}\label{ilp:7}\\
+ \sum_{j\in N}w_j\left(\sum_{\tau=t-t_j+1}^{t}B_{j,\tau}\right)&\le W_{\max}
+ &&\forall t\in T,\tag{ILP-8}\label{ilp:8}\\
+ X_{i,k},B_{i,t}&\in\{0,1\},\quad W_{\max}\in\mathbb{Z}_{+}.
+ &&\tag{ILP-9}\label{ilp:9}
+\end{align}
+Trong Hình~2 bản gốc, miền của ILP-7 được ghi là $N^2\times S\times T$.
+Ở đây viết $i<j$ để nêu rõ đó là hai tác vụ phân biệt và chỉ xét mỗi cặp
+một lần. Áp dụng ILP-7 cho $i=j$ sẽ loại mọi tác vụ đang chạy và không đúng
+với ý nghĩa không chồng lấn.
+
+ILP-2 giao mỗi tác vụ cho một trạm; ILP-3 giới hạn tải thời gian. ILP-4 cấm
+giao tác vụ trước cho trạm muộn hơn tác vụ sau. ILP-5 xác định một lần bắt đầu
+duy nhất. Nếu $X_{i,k}=X_{j,k}=1$, ILP-6 buộc thời điểm bắt đầu của $i$ không
+muộn hơn $t-t_i$ khi $j$ bắt đầu ở $t$. Nếu ít nhất một trong hai tác vụ không
+ở trạm $k$, số hạng $2-X_{i,k}-X_{j,k}$ giải phóng điều kiện này. Hai tổng
+trong ILP-7 chính là các chỉ báo hoạt động ở thời điểm $t$; vì vậy hai tác vụ
+cùng trạm không được cùng chạy. ILP-8 ràng buộc tải tổng ở từng khe thời gian.
+
+\subsection{SAT, pseudo-Boolean constraints and weighted partial MaxSAT}
+Một literal là biến Boolean $x$ hoặc phủ định $\neg x$; clause là tuyển các
+literal; CNF là hội các clause. SAT tìm phép gán thỏa toàn bộ CNF hoặc kết
+luận UNSAT. Ràng buộc giả Boolean (PB) có dạng
+\begin{equation}
+ \sum_{j=1}^{h}a_j\ell_j\ \bowtie\ b,
+ \quad a_j,b\in\mathbb{N},\quad
+ \bowtie\in\{=,<,\le,>,\ge\},
+ \label{eq:pb}
+\end{equation}
+trong đó literal được đánh giá bằng 0 hoặc 1. PB không tự nó là một clause;
+cần chuyển sang CNF để sử dụng SAT oracle.
+
+Weighted partial MaxSAT gồm tập clause cứng $\mathcal H$ và tập clause mềm
+có trọng số $\mathcal S=\{(C,\omega_C)\}$. Mọi clause cứng phải đúng, còn
+chi phí cần tối thiểu hóa là
+\begin{equation}
+ \cost(\alpha)=\sum_{(C,\omega_C)\in\mathcal S}
+ \omega_C\ind\{\alpha\not\models C\},\qquad
+ \min_{\alpha\models\mathcal H}\cost(\alpha).
+ \label{eq:maxsatcost}
+\end{equation}
+Do đó muốn trả giá khi một biến mục tiêu bằng 1 phải dùng clause mềm
+$\neg x$, không phải $x$. Các dấu phủ định trong công thức dưới đây được
+đối chiếu trực tiếp với Hình~3 và Hình~4 của PDF gốc, vì trích xuất văn bản
+từ PDF có thể làm mất các dấu gạch phủ định.
+
+\subsection{The inaugural MaxSAT model in the main paper}
+Mô hình ở Hình~3 của \cite{zheng2024} dùng $X_{i,k}$, $B_{i,t}$,
+$A_{i,t}$ và $U_j$; $U_j=1$ biểu thị mức đỉnh ít nhất $j$.
+Giữ nhãn (1)--(11) của bài báo dưới tiền tố P để tránh nhầm với số công
+thức của báo cáo, các clause mềm trọng số 1 là
+\begin{equation}
+ (\neg U_j,1)\qquad j=1,\ldots,\UB.
+ \tag{P-1}\label{p:1}
+\end{equation}
+Phần cứng là
+\begin{align}
+ &\sum_{k\in S}X_{i,k}=1
+ &&\forall i\in N,\tag{P-2}\label{p:2}\\
+ &\neg X_{i,k_1}\lor\neg X_{j,k_2}
+ &&\forall(i,j)\in P,\ k_1>k_2,\tag{P-3}\label{p:3}\\
+ &\neg X_{i,k}\lor\neg X_{j,k}\lor\neg B_{i,u}\lor\neg B_{j,v}
+ &&\forall(i,j)\in P,\ k\in S,\ u>v,\tag{P-4}\label{p:4}\\
+ &\sum_{t\in T}B_{i,t}=1
+ &&\forall i\in N,\tag{P-5}\label{p:5}\\
+ &\neg B_{i,t}
+ &&\forall i\in N,\ t\in T\setminus T^i,\tag{P-6}\label{p:6}\\
+ &\neg B_{i,t}\lor A_{i,t+\epsilon}
+ &&\forall i\in N,\ t\in T^i,\ 0\le\epsilon<t_i,
+ \tag{P-7}\label{p:7}\\
+ &\neg X_{i,k}\lor\neg X_{j,k}\lor\neg A_{i,t}\lor\neg A_{j,t}
+ &&\forall i<j,\ k\in S,\ t\in T,\tag{P-8}\label{p:8}\\
+ &U_j &&1\le j\le\LB,\tag{P-9}\label{p:9}\\
+ &\neg U_j\lor U_{j-1}
+ &&2\le j\le\UB,\tag{P-10}\label{p:10}\\
+ &\sum_{i\in N}w_i A_{i,t}+\sum_{j=1}^{\UB}\neg U_j\le\UB
+ &&\forall t\in T.\tag{P-11}\label{p:11}
+\end{align}
+Các miền $u,v$ trong P-4 là $T$ như bản gốc; P-6 loại các thời điểm không
+hợp lệ. Công thức P-11 tương đương $\sum_i w_iA_{i,t}\le\sum_jU_j$ vì
+$\neg U_j=1-U_j$. Khi tối ưu, chi phí clause mềm là
+\begin{equation}
+ \peak=\sum_{j=1}^{\UB}U_j.
+ \label{eq:unarycost}
+\end{equation}
+P-9 đặt cận dưới và P-10 làm cho các biến $U$ tạo thành một tiền tố đúng.
+
+\paragraph{Thứ tự bắt đầu và thứ tự hoàn tất.}
+P-4 đúng như bản in chỉ cấm $u>v$, không viết trực tiếp $u+t_i>v$.
+Tuy nhiên, kết hợp P-7, P-8 và thời lượng dương, hai tác vụ cùng trạm không
+được bắt đầu bằng nhau hoặc chồng lấn. Bởi vậy $u\le v$ cùng điều kiện
+không chồng lấn suy ra $u+t_i\le v$. Phần triển khai dùng điều kiện trực
+tiếp $u+t_i>v$ để sinh các lựa chọn không tương thích; đây là cách viết
+mạnh hơn ở mức ràng buộc riêng lẻ nhưng tương đương khi xét cả mô hình.
+
+\paragraph{Ý nghĩa của biến hoạt động trong bản gốc.}
+P-7 chỉ bắt buộc hoạt động khi tác vụ thực sự chạy, chưa cấm $A_{i,t}=1$
+ở ngoài khoảng chạy. Điều này không làm giảm giả tạo đỉnh: công suất dư chỉ
+có thể làm ràng buộc công suất khó thỏa hơn; mọi lịch hợp lệ vẫn có thể mở
+rộng bằng cách đặt đúng các hoạt động thực. Tuy vậy, không nên dùng trực
+tiếp mọi $A$ của một mô hình thỏa làm hồ sơ công suất thực. Phần triển khai
+chung dùng tương đương hai chiều để hồ sơ hoạt động khớp chính xác lịch.
+
+\subsection{Binary MaxSAT formulation reproduced from the main paper}
+Hình~4 của \cite{zheng2024} giữ P-2 đến P-8 và thay phần mục tiêu bằng
+các bit $\binU_j$ với $j\in J_P=\{0,\ldots,\lceil\log_2\UB\rceil\}$.
+Cách đánh chỉ số dưới đây được giữ đúng như bài báo, kể cả bit cao nhất:
+\begin{align}
+ &\bigl(\neg\binU_j,2^j\bigr)
+ &&\forall j\in J_P,\tag{P-1'}\label{p:b1}\\
+ &\text{Các ràng buộc P-2 đến P-8}
+ &&\tag{P-2'--8'}\\
+ &\sum_{j\in J_P}2^j\binU_j\ge\LB
+ &&\tag{P-9'}\label{p:b9}\\
+ &\sum_{i\in N}w_iA_{i,t}
+ +\sum_{j\in J_P}2^j\neg\binU_j\le\UB'
+ &&\forall t\in T,\tag{P-11'}\label{p:b11}
+\end{align}
+với
+\begin{equation}
+ \UB'=\sum_{j\in J_P}2^j,\qquad
+ \peak=\sum_{j\in J_P}2^j\binU_j\quad\text{tại nghiệm tối ưu}.
+ \label{eq:paperbinary}
+\end{equation}
+Bản gốc ghi P-9' cho mọi $t\in T$, nhưng biểu thức không phụ thuộc $t$,
+nên ở đây chỉ ghi một lần. Không có P-10': các bit nhị phân không tạo thành
+chuỗi đơn điệu như $U_j$. P-11' tương đương tải tại $t$ không vượt số nguyên
+do các bit biểu diễn. Ví dụ $6=(110)_2$ được biểu diễn bởi
+$(\binU_2,\binU_1,\binU_0)=(1,1,0)$, cho chi phí $4+2=6$.
+
+Số biến mục tiêu chuyển từ $\UB$ sang $1+\lceil\log_2\UB\rceil$ theo
+cách đánh chỉ số của bài báo. Đây là giảm số biến \emph{mục tiêu}, không
+phải khẳng định toàn bộ CNF có kích thước logarit: vẫn cần biến gán trạm,
+thời gian, hoạt động và biến phụ của PB. Cách biểu diễn này không tự bảo
+đảm thời gian giải tốt hơn trên mọi dữ liệu; đánh giá đó cần thực nghiệm.
+
+\subsection{Related work and scope of the implementation}
+Mô hình ILP \cite{gianessi2019} biểu diễn trực tiếp quyết định phân trạm và
+bắt đầu. Lamy, Delorme và Gianessi \cite{lamy2020} xét thêm cách tiếp cận
+cân bằng và sắp thứ tự cho bài toán đỉnh công suất, với hạn chế nhàn rỗi
+được thảo luận trong bài báo chính. Báo cáo này theo SALB3PM cho phép nhàn
+rỗi, không áp dụng thêm hạn chế đó.
+
+Phương pháp của Py và cộng sự \cite{py2024} dùng SAT cho miền khả thi rồi
+thêm clause cấm tập tác vụ gây đỉnh cao. Mô hình MaxSAT của Zheng và cộng
+sự \cite{zheng2024} đưa chi phí đỉnh vào các clause mềm, cho phép dùng bộ
+giải tối ưu chuyên dụng. Cả hai hướng đều khác với thay đỉnh bằng tổng
+$\sum_iw_it_i$, vì tổng này bất biến. Thư viện PySAT \cite{ignatiev2018}
+được sử dụng để tạo PB/CNF và gọi SAT/MaxSAT. Binary Merger
+\cite{manthey2014} là lựa chọn mã hóa PB của cả bài báo chính và phần triển
+khai hiện tại. Các so sánh hiệu năng đã công bố trong bài báo gốc không được
+chép thành kết quả của dự án này.
+
+\section{SAT-Based Exact Approach and Implemented Improvements}
+\subsection{Overview and separation of formulation choices}
+Phần triển khai có hai lựa chọn độc lập: (i) mã hóa miền khả thi bằng
+\code{pairwise} hoặc \code{staircase}; (ii) giải tối ưu bằng SAT lặp,
+MaxSAT, PB hoặc mô hình toán học trực tiếp. Từ ``binary'' trong mục tiêu
+nhị phân không có nghĩa là sử dụng staircase cho miền trạm/thời gian.
+Với một ngưỡng $K$, bài toán quyết định cần biểu diễn là
+\begin{equation}
+ F(K)=F_{\mathrm{feas}}\land F_{\mathrm{obj}}
+ \land\operatorname{CNF}(V\le K),
+ \label{eq:decision}
+\end{equation}
+trong đó $F_{\mathrm{feas}}$ biểu diễn lịch hợp lệ và $F_{\mathrm{obj}}$
+buộc $p_\sigma(t)\le V$ với mọi $t$. Một lịch có đỉnh không vượt $K$ tồn
+tại khi và chỉ khi $F(K)$ là SAT. Trong MaxSAT, phần $V\le K$ được thay
+bằng các clause mềm tối thiểu hóa $V$.
+
+\subsection{Pairwise feasibility encoding}
+\subsubsection{Exactly-one constraints}
+Đặt $X_{i,k}\leftrightarrow[k_i=k]$ và $B_{i,u}\leftrightarrow[s_i=u]$.
+Với tập biến $L=\{x_1,\ldots,x_q\}$, mã hóa exactly-one bằng
+\begin{equation}
+ \operatorname{EO}(L)=
+ \left(\bigvee_{a=1}^{q}x_a\right)
+ \land\bigwedge_{1\le a<b\le q}(\neg x_a\lor\neg x_b).
+ \label{eq:pairwiseeo}
+\end{equation}
+Áp dụng cho $\{X_{i,k}:k\in S\}$ và $\{B_{i,u}:u\in T^i\}$.
+Chỉ tạo biến bắt đầu trên $T^i$, nên không cần sinh biến ở $T\setminus T^i$
+rồi buộc âm như P-6. Mỗi EO có một clause at-least-one và
+$\binom q2$ clause at-most-one; tổng số clause loại này là
+\begin{equation}
+ n\!\left(1+\binom m2\right)
+ +\sum_{i\in N}\left(1+\binom{c-t_i+1}{2}\right).
+ \label{eq:eocount}
+\end{equation}
+
+\subsubsection{Exact activity, precedence and non-overlap}
+Gọi $C_i(t)=\{u\in T^i:u\le t<u+t_i\}$ là các thời điểm bắt đầu làm tác
+vụ $i$ hoạt động tại $t$. Dùng tương đương
+\begin{equation}
+ A_{i,t}\leftrightarrow\bigvee_{u\in C_i(t)}B_{i,u}
+ \label{eq:pairactivity}
+\end{equation}
+bằng các clause
+\begin{equation}
+ (\neg B_{i,u}\lor A_{i,t})\quad(u\in C_i(t)),\qquad
+ \neg A_{i,t}\lor\bigvee_{u\in C_i(t)}B_{i,u}.
+ \label{eq:pairactivitycnf}
+\end{equation}
+Nếu tập phủ rỗng thì clause sau trở thành $\neg A_{i,t}$.
+Thứ tự trạm dùng P-3. Thứ tự thời gian trên cùng trạm được sinh trực tiếp:
+\begin{equation}
+ \neg X_{i,k}\lor\neg X_{j,k}\lor\neg B_{i,u}\lor\neg B_{j,v},
+ \quad (i,j)\in P,\ k\in S,\ u\in T^i,\ v\in T^j,\ u+t_i>v.
+ \label{eq:pairprec}
+\end{equation}
+Không chồng lấn dùng đúng P-8. Mã hóa pairwise vì thế là đường cơ sở rõ
+ràng, có liên hệ trực tiếp với mô hình gốc nhưng làm rõ hoạt động hai chiều.
+
+\subsection{Staircase encoding of station and start domains}
+\subsubsection{Threshold variables and boundary constants}
+Thay one-hot bằng các ngưỡng
+\begin{equation}
+ Q_{i,k}\leftrightarrow[k_i\le k]\quad(1\le k<m),\qquad
+ H_{i,t}\leftrightarrow[s_i\le t]\quad(0\le t<c-t_i).
+ \label{eq:thresholds}
+\end{equation}
+Ký hiệu $H$ được dùng để tránh nhầm với $B$ bắt đầu chính xác của bài báo;
+trong mã nguồn, các biến này có tên \code{start_le}. Quy ước
+\begin{equation}
+ Q_{i,0}=\False,\quad Q_{i,m}=\True,\qquad
+ H_{i,t}=\begin{cases}
+ \False,&t<0,\\
+ \True,&t\ge c-t_i.
+ \end{cases}
+ \label{eq:boundary}
+\end{equation}
+Các biến ở miền trong được liên kết bằng
+\begin{equation}
+ \neg Q_{i,k}\lor Q_{i,k+1}\quad(1\le k<m-1),\qquad
+ \neg H_{i,t}\lor H_{i,t+1}\quad(0\le t<c-t_i-1).
+ \label{eq:monotone}
+\end{equation}
+Chuỗi Boolean không giảm xác định duy nhất một giá trị: lấy chỉ số đầu
+tiên có ngưỡng đúng. Nếu toàn bộ biến ngưỡng là sai, giá trị nằm ở đầu
+cuối miền ($m$ với trạm, $c-t_i$ với thời gian). Vì vậy staircase không
+cần EO cho mỗi miền. Khi $m=1$ hoặc $t_i=c$, miền tương ứng chỉ có một
+giá trị và không cần biến ngưỡng nào.
+
+Số biến trạm và bắt đầu là
+\begin{equation}
+ n(m-1)+\sum_i(c-t_i),
+ \label{eq:thresholdcount}
+\end{equation}
+so với $nm+\sum_i(c-t_i+1)$ của one-hot, tức giảm $2n$ biến miền.
+Lợi ích cấu trúc quan trọng hơn là thay các EO pairwise bậc hai bằng các
+chuỗi đơn điệu tuyến tính. Hai dạng đều còn $nc$ biến hoạt động và còn
+chi phí không chồng lấn $O(n^2mc)$; không kết luận toàn bộ staircase là
+mã hóa tuyến tính.
+
+\subsubsection{Exact activity from thresholds}
+Tác vụ chạy tại $t$ đúng khi đã bắt đầu không muộn hơn $t$ nhưng chưa
+bắt đầu không muộn hơn $t-t_i$. Do đó
+\begin{equation}
+ A_{i,t}\leftrightarrow(H_{i,t}\land\neg H_{i,t-t_i}).
+ \label{eq:stairactivity}
+\end{equation}
+Dùng cả ba hướng Tseitin:
+\begin{align}
+ &\neg A_{i,t}\lor H_{i,t},\label{eq:act1}\\
+ &\neg A_{i,t}\lor\neg H_{i,t-t_i},\label{eq:act2}\\
+ &\neg H_{i,t}\lor H_{i,t-t_i}\lor A_{i,t}.
+ \label{eq:act3}
+\end{align}
+Các hằng ở biên được thế và giản lược trước khi thêm clause. Tương đương
+này ngăn hoạt động dư, đồng thời bảo đảm mọi khe thật sự chạy đều được
+tính vào công suất. Chỉ giữ hai clause đầu sẽ cho phép đặt mọi $A=0$ và
+làm mất tải; chỉ giữ chiều kích hoạt như bản gốc lại cho phép hoạt động dư.
+
+\subsubsection{Station order and same-station time order}
+Điều kiện $k_i\le k_j$ trên cung $(i,j)$ tương đương
+\begin{equation}
+ \neg Q_{j,k}\lor Q_{i,k}
+ \quad\forall(i,j)\in P,\quad1\le k<m.
+ \label{eq:stairprecstation}
+\end{equation}
+Định nghĩa tuyển literal biểu thị không ở một trạm cụ thể:
+\begin{equation}
+ D_{i,k}:=\neg Q_{i,k}\lor Q_{i,k-1}\ \equiv\ [k_i\ne k].
+ \label{eq:stationguard}
+\end{equation}
+Đây là cách viết tắt một tuyển, không phải biến mới. Với $k=1$, nó rút
+thành $\neg Q_{i,1}$; với $k=m$ thành $Q_{i,m-1}$; nếu $m=1$ thì là
+$\False$. Để buộc $s_i+t_i\le s_j$ chỉ khi cùng trạm, thêm
+\begin{equation}
+ D_{i,k}\lor D_{j,k}\lor\neg H_{j,t}\lor H_{i,t-t_i}
+ \quad\forall(i,j)\in P,\ k\in S,\ t=0,\ldots,c-t_j.
+ \label{eq:stairprectime}
+\end{equation}
+Nếu $j$ bắt đầu không muộn hơn $t$, $i$ phải bắt đầu không muộn hơn
+$t-t_i$. Ngưỡng cuối $H_{j,c-t_j}=\True$ vẫn phải được xét: bỏ nó có thể
+bỏ sót điều kiện trước sau khi $j$ bắt đầu ở thời điểm cuối cùng hợp lệ.
+
+Cuối cùng, không chồng lấn được biểu diễn bởi
+\begin{equation}
+ D_{i,k}\lor D_{j,k}\lor\neg A_{i,t}\lor\neg A_{j,t}
+ \quad\forall i<j,\ k\in S,\ t\in T.
+ \label{eq:stairnonoverlap}
+\end{equation}
+Khi cả hai tác vụ ở trạm $k$, hai tuyển bảo vệ đều sai và ít nhất một
+tác vụ phải không hoạt động tại $t$. Khi khác trạm, clause không ngăn
+chúng chạy đồng thời.
+
+\subsection{Reusable binary objective and Binary Merger PB encoding}
+\subsubsection{Minimal bit count and load inequalities}
+Triển khai dùng số bit vừa đủ để biểu diễn toàn miền $0,\ldots,\UB$:
+\begin{equation}
+ q=\lfloor\log_2\UB\rfloor+1
+   =\lceil\log_2(\UB+1)\rceil,\qquad
+ V=\sum_{r=0}^{q-1}2^re_r,\qquad M=2^q-1.
+ \label{eq:implbits}
+\end{equation}
+Cách này tương ứng \code{upper.bit_length()} và có thể dùng ít hơn một
+bit so với miền $J_P$ khi $\UB$ không phải lũy thừa của 2. Đây là chuẩn
+hóa độ dài biểu diễn, không thay hàm mục tiêu. Với mỗi $t$, tạo PB
+\begin{equation}
+ \sum_{i\in N}w_iA_{i,t}+\sum_{r=0}^{q-1}2^r\neg e_r\le M.
+ \label{eq:implpb}
+\end{equation}
+Do $\sum_r2^r\neg e_r=M-V$, công thức này đúng bằng
+$\sum_iw_iA_{i,t}\le V$. Đồng thời thêm $V\le\UB$ để loại các giá trị
+nhị phân dư. Mô hình dùng chung không cần PB riêng cho $V\ge\LB$ vì
+lịch hợp lệ và tải đã suy ra $V\ge\max_iw_i$; thuật toán vẫn dùng
+$\LB$ để dừng. Mô hình xuất theo bài báo và mô hình PB native có ràng
+buộc cận dưới tường minh.
+
+Mỗi bất đẳng thức~\eqref{eq:implpb} được chuyển sang CNF bằng
+\code{PBEnc.atmost} với \code{EncType.binmerge} trong PySAT.
+Mọi lần gọi phải cập nhật chỉ số biến cao nhất để các mạch PB của những
+khe thời gian khác nhau không dùng trùng biến phụ. Binary Merger là
+kỹ thuật đã được \cite{zheng2024} sử dụng; báo cáo giữ lựa chọn đó để
+tránh trộn thay đổi bộ mã hóa PB với thay đổi miền khả thi.
+
+Các bit $e_r$ là \emph{chung cho mọi thời điểm}: nếu mỗi thời điểm có
+một bộ bit và tối thiểu hóa tổng các bộ đó thì bài toán đã đổi sang một
+hàm khác. Ở một nghiệm SAT chưa tối ưu, $V$ chỉ là cận trên và có thể
+lớn hơn đỉnh thực. Vì vậy thuật toán luôn giải mã lịch và tính lại
+$\peak(\sigma)$ trước khi chọn ngưỡng tiếp theo.
+
+\subsubsection{Tightening by comparator clauses only}
+Với $0\le K\le M$, viết $K=\sum_{r=0}^{q-1}2^rK_r$. Điều kiện $V\le K$
+được mã hóa mà không cần biến phụ mới:
+\begin{equation}
+ \operatorname{LE}(e,K)=
+ \bigwedge_{\substack{0\le r<q\\K_r=0}}
+ \left(\neg e_r\lor
+ \bigvee_{\substack{r<j<q\\K_j=1}}\neg e_j\right).
+ \label{eq:comparator}
+\end{equation}
+Ví dụ $K=5=(101)_2$ cho clause $\neg e_1\lor\neg e_2$, loại 6 và 7.
+$K=0$ cho các unit clause phủ định mọi bit. Nếu ngưỡng cần kiểm tra nhỏ
+hơn $\LB$, triển khai có thể trả ngay clause rỗng vì không thể có lịch
+hợp lệ đạt ngưỡng đó.
+
+Mạch tải PB được tạo một lần cho mỗi solver; mỗi lần giảm $K$ chỉ bổ
+sung tối đa $q$ clause so sánh. Không cần tái mã hóa $c$ tổng có trọng
+số ở mỗi vòng Incremental SAT. Đây là tái sử dụng cấu trúc mạch; không
+có khẳng định rằng bộ giải sẽ tránh được mọi khó khăn tìm kiếm.
+
+\subsection{Multiple SAT and Incremental SAT}
+Hai phương pháp cùng tìm giảm dần từ lịch khả thi và cùng đặt ngưỡng mới
+$K=b-1$, trong đó $b$ là đỉnh \emph{thực} tốt nhất. Khác biệt là vòng
+đời solver, không phải hàm mục tiêu:
+\begin{itemize}
+ \item \textbf{Multiple SAT}: sau mỗi lần tìm được lịch tốt hơn, dựng lại
+ miền khả thi và mạch mục tiêu, tạo SAT solver mới và chỉ nạp ngưỡng mới nhất.
+ Việc dựng lại nằm trong thời gian chạy của phương pháp.
+ \item \textbf{Incremental SAT}: giữ một solver và mạch mục tiêu; thêm vĩnh
+ viễn các clause $V\le b-1$. Các ràng buộc cũ vẫn đúng khi ngưỡng giảm,
+ và trạng thái CDCL cùng các clause học được có thể được giữ qua các lần gọi.
+\end{itemize}
+Không gọi một loạt solver độc lập là incremental chỉ vì chúng xử lý cùng
+một bộ dữ liệu. Cũng không nhầm Multiple SAT giảm dần ở đây với tìm kiếm
+nhị phân: dự án có phương pháp \code{binary_sat} riêng.
+
+\begin{algorithm}[tb]
+\caption{Tìm giảm dần bằng Multiple SAT hoặc Incremental SAT}
+\label{alg:descending}
+\begin{algorithmic}[1]
+\Require Bộ dữ liệu $I$, chế độ $\mu\in\{\text{Multiple},\text{Incremental}\}$, hạn thời gian
+\State Dựng $F_0=F_{\mathrm{feas}}\land F_{\mathrm{obj}}$; tạo solver $\mathcal A$
+\State $r\gets\mathcal A.\operatorname{solve}(F_0)$
+\If{$r=\mathrm{UNKNOWN}$} \State \Return TIMEOUT, chưa có lịch \EndIf
+\If{$r=\mathrm{UNSAT}$} \State \Return INFEASIBLE \EndIf
+\State Giải mã và kiểm tra lịch $\sigma$; $b\gets\peak(\sigma)$; $\sigma^*\gets\sigma$
+\While{$b>\LB$}
+ \If{đã hết thời gian} \State \Return TIMEOUT, $\sigma^*,b$ \EndIf
+ \State $K\gets b-1$
+ \If{$\mu=\text{Multiple}$}
+  \State Đóng $\mathcal A$; dựng lại $F_0$; tạo solver mới cho $F_0\land\operatorname{LE}(e,K)$
+ \Else
+  \State Thêm vĩnh viễn $\operatorname{LE}(e,K)$ vào $\mathcal A$
+ \EndIf
+ \State $r\gets\mathcal A.\operatorname{solve}()$
+ \If{$r=\mathrm{UNKNOWN}$} \State \Return TIMEOUT, $\sigma^*,b$ \EndIf
+ \If{$r=\mathrm{UNSAT}$} \State \Return OPTIMAL, $\sigma^*,b$ \EndIf
+ \State Giải mã, kiểm tra $\sigma$; $b\gets\peak(\sigma)$; $\sigma^*\gets\sigma$
+\EndWhile
+\State \Return OPTIMAL, $\sigma^*,b=\LB$
+\end{algorithmic}
+\end{algorithm}
+
+Nếu $F_0$ UNSAT thì bài toán phân trạm và lập lịch vốn không khả thi.
+Ngược lại, UNSAT sau khi siết đỉnh chứng minh \emph{lịch đương nhiệm}
+tối ưu; không được đổi kết luận thành cả bộ dữ liệu vô nghiệm.
+
+\subsection{Binary SAT and overload-set cuts}
+\subsubsection{Binary search over the peak bound}
+Binary SAT giữ khoảng chứa tối ưu $[L,U]$, khởi tạo $L=\LB$ và
+$U=\peak(\sigma)$ sau một lần tìm lịch khả thi. Ở mỗi bước đặt
+$K=\lfloor(L+U)/2\rfloor$ và dùng solver mới cho $F(K)$:
+\begin{equation}
+ \begin{cases}
+ U\gets\min\{K,\peak(\sigma_K)\},&F(K)\text{ SAT},\\
+ L\gets K+1,&F(K)\text{ UNSAT}.
+ \end{cases}
+ \label{eq:binarysearch}
+\end{equation}
+Khi $L=U$, lịch đã lưu đạt giá trị này và các giá trị nhỏ hơn đã bị loại
+bởi cận hoặc UNSAT. Nếu hết thời gian thì trả lịch tốt nhất mà chưa
+khẳng định tối ưu. Số truy vấn sau lần tìm lịch đầu tiên là
+$O(\log(U_0-\LB+1))$; ít truy vấn hơn không đồng nghĩa tổng thời gian
+ngắn hơn vì độ khó các ngưỡng có thể khác nhau.
+
+\subsubsection{Literature-based cuts on simultaneous active sets}
+Phương pháp \code{paper_cuts} dựa trên \cite{py2024}. Với đỉnh tốt nhất
+$b$, tìm trong lịch hiện tại một tập tác vụ đồng thời $C$ có
+$\sum_{i\in C}w_i\ge b$, rồi thêm
+\begin{equation}
+ \bigvee_{i\in C}\neg A_{i,t}\qquad\forall t\in T.
+ \label{eq:cuts}
+\end{equation}
+Mọi lịch có đỉnh nhỏ hơn $b$ đều phải thỏa các clause này, vì không thể
+chạy đồng thời cả $C$ ở bất kỳ thời điểm nào. Do đó có thể cấm cùng tập
+$C$ trên \emph{mọi} khe, không chỉ khe phát hiện nó. Tính hợp lệ dựa trên
+trọng số cố định của tập $C$, không phụ thuộc thời điểm phát hiện.
+
+Mã hiện tại loại lần lượt phần tử nếu tập còn lại vẫn có tổng công suất
+ít nhất $b$, rồi khử các tập trùng nhau. Kết quả là tập tối tiểu theo
+bao hàm, không bảo đảm có số phần tử nhỏ nhất trong tất cả các tập
+quá tải. Mỗi vòng loại được mô hình vừa tìm thấy. Một lịch mới vẫn có
+thể có đỉnh bằng hoặc lớn hơn $b$, vì các clause mới chỉ loại một số
+tập quá tải. Khác với ngưỡng PB đầy đủ, không được giả định đỉnh giảm
+nghiêm ngặt ở từng vòng của phương pháp cắt. Tuy nhiên, nếu việc tích
+lũy các cắt dẫn đến UNSAT thì không còn lịch nào tốt hơn $b$, bởi mỗi
+cắt đều giữ lại mọi lịch tốt hơn lịch tốt nhất đã biết.
+
+\subsection{Binary weighted MaxSAT and native PB optimization}
+MaxSAT dùng cùng $F_{\mathrm{feas}}\land F_{\mathrm{obj}}$ làm phần cứng,
+kèm clause mềm
+\begin{equation}
+ \mathcal S=\{(\neg e_r,2^r):0\le r<q\}.
+ \label{eq:sharedsoft}
+\end{equation}
+Chi phí đúng bằng $V$. Với một lịch cố định, giá trị nhỏ nhất có thể của
+$V$ là $\max_t p_\sigma(t)$; vì vậy tối ưu MaxSAT trùng SALB3PM. Dự án
+gọi RC2 trong PySAT với SAT oracle CaDiCaL195 và kiểm tra chi phí RC2
+bằng đỉnh tính lại từ lịch. RC2 là lựa chọn triển khai; bài báo gốc đánh
+giá các solver MaxHS, EvalMaxSAT và WMaxCDCL. Không coi RC2 là một trong
+những solver thực nghiệm gốc đó.
+
+Ngoài mã hóa CNF, phương pháp PB native giữ các bất đẳng thức
+\begin{equation}
+ \min\sum_r2^re_r,\qquad
+ \sum_r2^re_r-\sum_iw_iA_{i,t}\ge0\ (t\in T),\qquad
+ \LB\le\sum_r2^re_r\le\UB.
+ \label{eq:nativepb}
+\end{equation}
+Một clause CNF với tập literal dương $L^+$ và âm $L^-$ được chuyển thành
+$\sum_{x\in L^+}x-\sum_{x\in L^-}x\ge1-|L^-|$. Tệp OPB được đưa cho
+RoundingSAT. Cần phân biệt mô hình native này với xuất OPB từ WCNF:
+trong trường hợp sau, các mạch PB đã mã hóa thành CNF được giữ lại,
+rồi các clause CNF mới được chuyển thành PB. Hai quy trình có cùng
+ý nghĩa tối ưu nhưng cấu trúc và kích thước khác nhau.
+
+\subsection{Mathematical-model baselines and independent validation}
+Mô hình MIP dùng chung cho Gurobi và CPLEX biểu diễn hoạt động qua tổng
+các biến bắt đầu phủ khe $t$, tương tự ILP-8. Thứ tự trạm được viết
+$\sum_kkX_{i,k}\le\sum_kkX_{j,k}$; thứ tự cùng trạm dùng
+\begin{equation}
+ \sum_{u\in T^i}uB_{i,u}+t_i
+ \le \sum_{v\in T^j}vB_{j,v}+c(2-X_{i,k}-X_{j,k})
+ \quad((i,j)\in P,\ k\in S).
+ \label{eq:mipbigm}
+\end{equation}
+Giá trị $c$ đủ làm big-$M$ vì thời điểm hoàn tất không vượt $c$ và
+thời điểm bắt đầu không âm. Không chồng lấn và tải công suất giữ cấu
+trúc ILP-7, ILP-8. ILP-3 không cần sinh riêng trong mô hình này, vì
+các khoảng đều nằm trong chu kỳ và không chồng lấn trên mỗi trạm đã
+suy ra tổng thời lượng không vượt $c$.
+
+CP-SAT dùng biến nguyên cho trạm, bắt đầu và kết thúc; interval tùy
+chọn cho từng cặp tác vụ--trạm và \code{NoOverlap} cho từng trạm.
+Các biến Boolean hoạt động vẫn được liên kết chính xác với lựa chọn
+bắt đầu để tính tải theo khe. Các điều kiện trước sau về thời gian
+chỉ kích hoạt khi cùng trạm. Đây là mô hình OR-Tools CP-SAT; không
+gọi nó là CPLEX CP hoặc khẳng định đã có một đối chứng CPLEX CP
+trực tiếp trong mã hiện tại.
+
+Sau mỗi lần giải mã lịch, bộ kiểm tra độc lập kiểm tra miền trạm và
+bắt đầu, thứ tự trạm, thứ tự thời gian có điều kiện, rồi dựng lại
+toàn bộ hồ sơ từng trạm. Nếu một khe của một trạm bị chiếm hai lần,
+lịch bị loại. Đỉnh, điện năng và hồ sơ tổng được tính từ lịch thực,
+không lấy nguyên giá trị từ biến mục tiêu solver. Bộ kiểm tra này
+phát hiện nghiệm sai; tự nó không chứng minh tối ưu và không thay
+thế kết luận UNSAT hoặc chứng nhận của bộ giải tối ưu.
+
+\subsection{Correctness and optimality certification}
+\begin{proposition}[Tương đương của bài toán quyết định]
+Với một trong hai mã hóa miền khả thi nói trên, $F(K)$ là SAT khi và
+chỉ khi có một lịch SALB3PM hợp lệ có đỉnh không vượt $K$.
+\label{prop:decision}
+\end{proposition}
+\begin{proof}
+Từ lịch hợp lệ, gán one-hot hoặc các ngưỡng theo trạm và thời điểm bắt
+đầu thật, đặt $A$ theo khoảng hoạt động và đặt $V=\peak(\sigma)$.
+Các điều kiện miền, trước sau, không chồng lấn và PB đều đúng. Tính
+đúng của phép mã hóa PB cho phép mở rộng sang các biến phụ CNF.
+Ngược lại, EO hoặc chuỗi ngưỡng đơn điệu xác định đúng một trạm và
+một lần bắt đầu cho mỗi tác vụ. Liên kết hai chiều xác định đúng
+hoạt động. Các clause trước sau và không chồng lấn tạo lịch hợp lệ.
+Cuối cùng~\eqref{eq:implpb} và $V\le K$ suy ra tải tại mọi $t$ không
+vượt $K$, nên đỉnh của lịch không vượt $K$.
+\end{proof}
+
+\begin{proposition}[Chứng nhận tối ưu từ siết ngưỡng]
+Nếu đã biết lịch hợp lệ có đỉnh $b$ và $F(b-1)$ là UNSAT, thì $b=\opt$.
+Nếu lịch đạt $b=\LB$ thì cũng có $b=\opt$.
+\label{prop:optimality}
+\end{proposition}
+\begin{proof}
+Công suất nguyên làm cho mọi lịch tốt hơn $b$ có đỉnh không vượt
+$b-1$. Theo Mệnh đề~\ref{prop:decision}, UNSAT loại tất cả các lịch
+đó, trong khi lịch giá trị $b$ đã biết là khả thi. Trường hợp $b=\LB$
+đúng vì không lịch nào có đỉnh thấp hơn cận dưới hợp lệ.
+\end{proof}
+
+Các clause ngưỡng cũ của Incremental SAT không làm thay đổi lập luận:
+ngưỡng mới nhỏ hơn đã kéo theo mọi ngưỡng cũ. Đối với MaxSAT, khi bộ
+giải hoàn tất tối ưu, chi phí tối ưu đúng bằng đỉnh tối ưu như đã giải
+thích ở trên. Kết quả \code{TIMEOUT} có lịch chỉ chứng minh một cận
+trên; \code{UNKNOWN} không phải UNSAT. ``Chứng nhận'' ở đây là kết
+luận chính xác dựa vào SAT/UNSAT hoặc trạng thái tối ưu của solver,
+không hàm ý dự án đã xuất và kiểm chứng độc lập tệp chứng minh DRAT/LRAT.
+
+\subsection{Implementation details that affect interpretation}
+Phiên bản nguồn được dùng cho báo cáo gọi CaDiCaL195 làm SAT oracle
+duy nhất. Hạn thời gian được kiểm tra giữa các lát ngân sách xung đột;
+đây không phải giới hạn thời gian thực cứng trong một lần gọi solver.
+RC2 chạy trong tiến trình cũng chỉ có giới hạn mang tính khuyến nghị.
+Vì vậy, công cụ ma trận dùng tiến trình con được giám sát bên ngoài
+để chặn thời gian toàn lượt, kể cả thời gian khởi động và dựng mô hình.
+Các vấn đề giấy phép, thiếu chương trình hoặc tài nguyên cần được ghi
+riêng, không quy thành vô nghiệm của bài toán.
+
+Mã còn hỗ trợ hai đại lượng cần phân biệt với đỉnh gốc:
+\begin{align}
+ E(\sigma)&=\sum_{t\in T}p_\sigma(t)=\sum_{i\in N}w_it_i,
+ \label{eq:energy}\\
+ C_{\mathrm{station}}(\sigma)&=
+ \sum_{k\in S}\max\bigl(\{w_i:k_i=k\}\cup\{0\}\bigr).
+ \label{eq:stationcapacity}
+\end{align}
+$E$ là điện năng khi độ dài khe bằng một đơn vị và không tính công
+suất nền. Tối thiểu hóa $E$ chỉ còn là kiểm tra khả thi.
+$C_{\mathrm{station}}$ là tổng công suất đỉnh cần có theo từng trạm,
+không phải điện năng và không phải đỉnh tổng theo thời gian. Hai lựa
+chọn này được ghi để đọc đúng phần mềm; phần mô hình chính của báo
+cáo luôn dùng mục tiêu \code{peak}.
+
+% Theo yêu cầu: giữ nguyên phần này trống, không thêm kết quả hoặc tiểu mục.
+\clearpage
+\section{Computational Experiments}
+\label{sec:experiments}
+% Dành cho kết quả sau này. Không đưa dữ liệu lịch sử hay số liệu giả định vào đây.
+\clearpage
+
+\section{Conclusion}
+Báo cáo đã trình bày SALB3PM với đầy đủ quyết định gán trạm, lập lịch
+không ngắt, quan hệ trước sau có điều kiện và đỉnh công suất tổng.
+Mô hình ILP và hai mô hình MaxSAT của tài liệu chính được diễn giải
+với nhãn đối chiếu, đồng thời làm rõ chỉ số ngoài miền và các dấu
+phủ định có vai trò quyết định đối với hàm mục tiêu.
+
+Phần triển khai kế thừa biểu diễn mục tiêu nhị phân và Binary Merger,
+bổ sung lựa chọn miền staircase bên cạnh pairwise, liên kết hoạt
+động hai chiều và mạch mục tiêu có thể giữ nguyên qua các vòng
+Incremental SAT. Multiple SAT, Binary SAT, cắt tập quá tải, MaxSAT
+và PB được mô tả theo đúng cách chúng quản lý ràng buộc và trạng
+thái giải. Chứng minh cho thấy các cách mã hóa biểu diễn cùng bài
+toán quyết định và cho phép xác nhận tối ưu khi có đầy đủ điều kiện.
+
+Do Mục~4 chưa có kết quả, báo cáo chưa kết luận phương pháp nào
+nhanh hơn hoặc giải tối ưu được nhiều bộ dữ liệu hơn. Những phân
+tích kích thước CNF và tính đúng là cơ sở thiết kế; hiệu quả thực
+tế còn cần được đánh giá trên cấu hình và dữ liệu thống nhất.
+Hướng tiếp tục gồm cận dưới mạnh hơn, giảm các cặp không chồng
+lấn cần xét và đánh giá đóng góp riêng của staircase cũng như tái
+sử dụng solver, trong khi vẫn giữ đúng mô hình gốc.
+
+\section*{CRediT authorship contribution statement}
+\textit{[Điền họ tên và vai trò thực tế của từng thành viên trước khi nộp:
+Conceptualization, Methodology, Software, Validation, Writing -- original
+draft, Writing -- review and editing.]}
+
+\section*{Declaration of competing interest}
+\textit{[Các tác giả điền tuyên bố về xung đột lợi ích phù hợp với thực tế.]}
+
+\section*{Data availability}
+Mã nguồn của dự án được quản lý tại
+\url{https://github.com/Longnguyen1555/Folk-Power-Peak-Minimization-for-SALBP}.
+Các mô tả triển khai trong báo cáo dựa trên bản mã nguồn cục bộ đang được
+đối chiếu ngày 23/11/2026 (Git HEAD: \code{899efa8}). Khi bổ sung kết quả,
+cần ghi phiên bản mã, cấu hình và tệp dữ
+liệu tương ứng; báo cáo này chưa công bố một bộ kết quả thực nghiệm hoàn chỉnh.
+
+\appendix
+\section{Additional correctness details}
+\subsection{Why the binary comparator is exact}
+Với $V>K$, xét bit cao nhất $r$ mà $V$ và $K$ khác nhau. Tại bit đó,
+$e_r=1$ và $K_r=0$; mọi bit cao hơn trùng nhau, nên tất cả $e_j$ với
+$j>r,K_j=1$ bằng 1. Clause thứ $r$ của~\eqref{eq:comparator} bị vi
+phạm. Ngược lại, nếu clause thứ $r$ bị vi phạm thì $e_r=1$ và mọi
+bit cao có $K_j=1$ đều đúng. Nếu có bit cao với $K_j=0,e_j=1$,
+bit khác biệt cao nhất đó đã khiến $V>K$; nếu không có thì mọi bit
+cao trùng nhau và chính bit $r$ khiến $V>K$. Vậy hội các clause đúng
+khi và chỉ khi $V\le K$. Các clause có tổng độ dài $O(q^2)$ và
+không tạo biến phụ, dù số clause chỉ là $O(q)$.
+
+\subsection{Exactness of threshold decoding and precedence}
+Mỗi chuỗi ngưỡng không giảm cùng hai hằng biên có đúng một điểm
+chuyển từ sai sang đúng. Đó là $k_i$ hoặc $s_i$. Với mọi $t$,
+$H_{i,t}=1$ đúng bằng $s_i\le t$, còn $H_{i,t-t_i}=0$ đúng bằng
+$s_i>t-t_i$. Giao hai điều kiện là $s_i\le t<s_i+t_i$.
+
+Với trước sau, nếu $k_i>k_j$ thì chọn ngưỡng $k=k_j<m$ trong
+\eqref{eq:stairprecstation} sẽ có $Q_{j,k}=1,Q_{i,k}=0$, mâu thuẫn.
+Nếu cùng trạm và $s_i+t_i>s_j$, chọn $t=s_j$ trong
+\eqref{eq:stairprectime}; các tuyển bảo vệ sai, $H_{j,t}=1$ nhưng
+$H_{i,t-t_i}=0$, cũng mâu thuẫn. Chiều ngược lại hiển nhiên từ
+các bất đẳng thức đúng của lịch. Vì vậy không có ràng buộc trước
+sau thời gian sai lệch giữa các trạm.
+
+\subsection{Energy and sum of station peaks}
+Đổi thứ tự hai tổng hữu hạn trong~\eqref{eq:energy} cho
+$\sum_t\sum_iw_i a_{i,t}=\sum_iw_i\sum_t a_{i,t}$.
+Mỗi tác vụ chạy đúng $t_i$ khe nên tổng trong cùng bằng $t_i$.
+Nếu khe dài $\Delta$ giờ và công suất đo bằng kW thì điện năng là
+$\Delta\sum_iw_it_i$ kWh. Không có bước lập lịch nào làm đổi tổng
+này khi các giả thiết của bài toán được giữ nguyên.
+
+Với các mức công suất phân biệt $0=p_0<p_1<\cdots<p_R$, triển khai
+mục tiêu phụ $C_{\mathrm{station}}$ dùng biến $Z_{k,\ell}$ với trọng
+số $p_\ell-p_{\ell-1}$. Mọi tác vụ công suất ít nhất $p_\ell$ gán
+cho trạm $k$ buộc $Z_{k,\ell}=1$; thêm đơn điệu
+$Z_{k,\ell+1}\Rightarrow Z_{k,\ell}$. Khi tối thiểu hóa,
+\begin{equation}
+ \min\sum_{k,\ell}(p_\ell-p_{\ell-1})Z_{k,\ell}
+ =\min C_{\mathrm{station}}.
+\end{equation}
+Các biến dư không cần chiều đảo khi chỉ dùng cho tối thiểu hóa hoặc
+chặn trên: đặt chúng về các mức thật luôn làm chi phí không tăng.
+Mục tiêu phụ này được tách khỏi SALB3PM gốc.
+
+\section{Reduction rules retained in the paper export}
+Nhánh \code{paper.py} bảo toàn mô hình xuất dựa trên bài báo, với
+các quy tắc giảm miền lấy từ hướng SAT của \cite{py2024}. Nhánh
+\code{cnf.py} dùng chung cho pairwise/staircase không gọi toàn bộ
+các quy tắc đó. Vì vậy không gán tác dụng tiền xử lý này cho mọi
+phương pháp trong dự án.
+
+\subsection{Long tasks force activity in the middle of the cycle}
+Với mọi $s_i\in[0,c-t_i]$, giao của các khoảng khe hoạt động là
+\begin{equation}
+ \bigcap_{s_i=0}^{c-t_i}\{s_i,\ldots,s_i+t_i-1\}
+ =\{c-t_i,\ldots,t_i-1\},
+ \label{eq:longtask}
+\end{equation}
+nếu đầu trái không lớn hơn đầu phải; nếu không thì giao rỗng.
+Do đó khi $t_i>c/2$, các $A_{i,t}$ ở miền giữa này được đặt đúng
+bằng unit clause. Quy tắc không xác định toàn bộ lịch của tác vụ,
+chỉ xác định những khe chắc chắn bị chiếm ở mọi lịch.
+
+\subsection{Earliest and latest station--time restrictions}
+Nhánh xuất tính các miền cấm của trạm và cặp trạm--bắt đầu bằng
+duyệt topo xuôi và ngược trên đồ thị trước sau. Một cách diễn giải
+là trải các trạm thành trục $[0,mc)$: đầu trạm $k$ ở tọa độ
+$(k-1)c$. Cận sớm $\tau_i$ cho phép cấm các trạm hoàn toàn trước
+$\lfloor\tau_i/c\rfloor+1$, và tại trạm biên cấm các thời điểm
+bắt đầu nhỏ hơn phần dư $\tau_i\bmod c$. Cận ngược cho phép cấm
+các trạm và thời điểm quá muộn theo cách đối xứng.
+
+Ngoài cận khối lượng tiền nhiệm/hậu nhiệm, mã dùng một phép tính
+một máy: sắp các cặp ngày sẵn sàng--thời lượng $(r_j,t_j)$ theo
+$r_j$, rồi cập nhật $C\gets\max(C,r_j)+t_j$. Các bước hiệu chỉnh
+ở biên chu kỳ bảo đảm tác vụ không bị trải qua ranh giới hai trạm.
+Những quyết định cấm được thể hiện bằng $\neg X_{i,k}$ hoặc
+$\neg X_{i,k}\lor\neg B_{i,t}$ và được dùng để tránh sinh các
+ràng buộc không cần thiết. Báo cáo không khẳng định các cận này
+tự chứng minh tối ưu hoặc luôn đủ phát hiện vô nghiệm; chúng chỉ
+là giảm miền trước khi giải chính xác.
+
+\clearpage
+\section{Traceability to the implementation and source formulas}
+\setlength{\intextsep}{6pt}
+\begin{table}[pos=H,abovecap=2pt]
+\caption{Đối chiếu mô hình với mã nguồn cục bộ. Đường dẫn tính từ gốc dự án.}
+\label{tab:source}
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}p{.33\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Thành phần & Tệp và vai trò\\\midrule
+Định nghĩa, cận và kiểm tra lịch & \code{salb3pm/model.py}: đọc \code{.3pm}, kiểm tra DAG, miền và lịch; tính hồ sơ công suất.\\
+Miền pairwise/staircase & \code{salb3pm/cnf.py}: \code{encode}, biến ngưỡng, liên kết hoạt động và trước sau.\\
+Mục tiêu dùng chung & \code{salb3pm/cnf.py}: \code{binary_objective_bank}, \code{BinaryObjectiveBound.atmost}, \code{station_peak_bank}.\\
+Các chiến lược SAT & \code{salb3pm/solvers/sat.py}: Multiple, Incremental, Binary SAT và cắt tập quá tải.\\
+SAT oracle & \code{salb3pm/backends.py}: CaDiCaL195 và kiểm tra hạn thời gian theo ngân sách xung đột.\\
+MaxSAT dùng chung & \code{salb3pm/solvers/maxsat.py}: WCNF nhị phân và RC2.\\
+Mô hình xuất theo bài báo & \code{salb3pm/paper.py}, \code{salb3pm/export.py}: giảm miền, WCNF/OPB và bit nhị phân.\\
+PB trực tiếp & \code{salb3pm/solvers/pb.py}: các hàng PB và giao tiếp RoundingSAT.\\
+MIP, CP-SAT & \code{salb3pm/solvers/mip.py}, các adapter Gurobi/CPLEX và \code{salb3pm/solvers/cpsat.py}.\\
+Điều phối chạy & \code{scripts/experiment_matrix.py}: cô lập tiến trình, hạn thời gian và ghi kết quả.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[pos=H,abovecap=2pt]
+\caption{Nguồn gốc và phạm vi các thành phần được trình bày.}
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}p{.31\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Thành phần & Nguồn và điểm cần phân biệt\\\midrule
+ILP-1 đến ILP-9 & Hình~2, trang in 365 của \cite{zheng2024}, dẫn lại \cite{gianessi2019}; miền ILP-7 được làm rõ $i<j$.\\
+P-1 đến P-11 & Hình~3, trang in 366 của \cite{zheng2024}; giữ các dấu phủ định và điều kiện $u>v$ của bản gốc.\\
+P-1', P-9', P-11' & Hình~4, trang in 367 của \cite{zheng2024}; giữ miền bit của bài báo và $\UB'$ là tổng trọng số bit.\\
+Binary Merger & Được bài báo chính sử dụng, dựa trên \cite{manthey2014}; cũng được chọn trong triển khai.\\
+Cắt tập quá tải & Phương pháp SAT của \cite{py2024}; dùng tính hợp lệ của tập trọng số để thêm cắt ở mọi khe.\\
+Staircase, mạch ngưỡng dùng lại & Các lựa chọn triển khai hiện tại; tính đúng được chứng minh trong báo cáo, hiệu năng còn chờ Mục~4.\\
+Số bit tối thiểu, hoạt động hai chiều & Chuẩn hóa và làm chặt biểu diễn so với cách viết của bài báo; không đổi bài toán tối ưu.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{thebibliography}{99}
+\bibitem{zheng2024}
+Z.~Zheng, S.~Cherif, R.~S.~Shibasaki,
+Optimizing Power Peaks in Simple Assembly Line Balancing through Maximum Satisfiability,
+in: 2024 IEEE 36th International Conference on Tools with Artificial Intelligence (ICTAI),
+2024, pp.~363--370. doi:10.1109/ICTAI62512.2024.00060.
+
+\bibitem{gianessi2019}
+P.~Gianessi, X.~Delorme, O.~Masmoudi,
+Simple assembly line balancing problem with power peak minimization,
+in: Advances in Production Management Systems. Production Management for the Factory of the Future,
+IFIP Advances in Information and Communication Technology, vol.~566,
+Springer, 2019, pp.~239--247.
+
+\bibitem{py2024}
+M.~Py, A.~Tuyaba, L.~Deroussi, N.~Grangeon, S.~Norre,
+Application of SAT to the Simple Assembly Line Balancing Problem with Power Peak Minimization,
+15th Pragmatics of SAT International Workshop, 2024.
+Tài liệu PDF đi kèm dự án, 14 trang.
+
+\bibitem{lamy2020}
+D.~Lamy, X.~Delorme, P.~Gianessi,
+Line balancing and sequencing for peak power minimization,
+IFAC-PapersOnLine 53~(2) (2020) 10411--10416.
+
+\bibitem{ignatiev2018}
+A.~Ignatiev, A.~Morgado, J.~Marques-Silva,
+PySAT: A Python Toolkit for Prototyping with SAT Oracles,
+in: Theory and Applications of Satisfiability Testing -- SAT 2018,
+LNCS, vol.~10929, Springer, 2018, pp.~428--437.
+
+\bibitem{manthey2014}
+N.~Manthey, T.~Philipp, P.~Steinke,
+A more compact translation of pseudo-boolean constraints into CNF such that generalized arc consistency is maintained,
+in: KI 2014: Advances in Artificial Intelligence,
+LNCS, vol.~8736, Springer, 2014, pp.~123--134.
+\end{thebibliography}
+\end{document}
