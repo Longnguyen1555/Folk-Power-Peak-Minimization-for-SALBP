@@ -1,0 +1,343 @@
+% Nội dung biên tập; các bảng *.tex khác được sinh từ CSV bởi summarize_report_36s.py.
+\subsection{Experimental scope and aggregation protocol}
+Phần này chỉ sử dụng bốn tệp kết quả có ngân sách danh nghĩa $T=36$ giây
+trong \code{experiments/}, liệt kê ở Bảng~\ref{tab:36sources}. Mỗi tệp gồm
+Multiple SAT, Incremental SAT và MaxSAT, mỗi phương pháp kết hợp với
+pairwise hoặc staircase, cùng mục tiêu \code{peak}. Hai tệp của cùng một
+bộ dữ liệu được gộp với trọng số bằng nhau. Mỗi cấu hình trên mỗi bộ có
+đúng hai quan sát, nhận diện bằng tệp nguồn; mặc dù vậy, trường
+\code{repeat} trong cả hai tệp đều ghi 1. Do đó, không dùng riêng trường
+này để khử trùng và cũng không coi hai dòng cùng tên bộ ở hai tệp là một
+bản ghi bị lặp nhầm.
+
+\begin{table}[pos=H]
+\caption{Bốn nguồn 36 giây được tổng hợp. OPT và TO là số lượt tối ưu và timeout; không có lượt Error hoặc INFEASIBLE trong bốn nguồn.}
+\label{tab:36sources}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}lXrrrr@{}}
+\toprule
+Bộ & Tệp CSV & Số bộ & Số lượt & OPT & TO\\\midrule
+\reportrows{sources.tex}
+\midrule
+Tổng & Bốn tệp & 230 & 2\,760 & 820 & 1\,940\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Tập 1993 có 130 bộ, $7\le n\le89$, $1\le m\le26$ và $6\le c\le666$.
+Tập 2013 có 100 bộ, đều có $n=20$, $c=1000$ và $2\le m\le16$.
+Trong cả hai tập, công suất tác vụ nằm trong khoảng 5--50. Các kích thước
+này được đọc trực tiếp từ các tệp \code{.3pm} cục bộ. Tập 2013 tuy có ít
+tác vụ hơn những trường hợp lớn nhất của tập 1993 nhưng có chân trời thời
+gian dài hơn; với mã hóa chỉ số thời gian, chỉ xét $n$ là chưa đủ để mô tả
+kích thước mô hình. Bộ 1993 cục bộ gồm 130 trường hợp, không đồng nhất với
+tập 97 trường hợp của bài báo chính; vì vậy báo cáo không so sánh trực tiếp
+số lượng giải tối ưu với bảng thực nghiệm của bài báo đó.
+
+SAT oracle ghi trong các dòng có thông tin backend là CaDiCaL195;
+MaxSAT dùng RC2/CaDiCaL195 và mục tiêu nhị phân, như mô tả ở Mục~3.
+Các dòng timeout trước khi công bố thông tin có thể để trống backend.
+Ngân sách được ghi nhận cho toàn tiến trình con, gồm khởi động, đọc đầu
+vào, tạo CNF/mạch mục tiêu và giải. Thời gian sử dụng trong các bảng là
+\code{wall_time_s}; đã kiểm tra nó trùng \code{runtime_s} ở mọi dòng được
+chọn. Báo cáo gộp hai đợt theo yêu cầu để mô tả kết quả trung bình, không
+coi sự gộp này là một thiết kế thực nghiệm kiểm soát hay dùng nó để suy ra
+ý nghĩa thống kê.
+
+\subsection{Metrics, completeness and consistency checks}
+Với bộ $i$, cấu hình $a$ và đợt $r\in\{1,2\}$, đặt $t_{iar}$ là thời
+gian thực tế và $o_{iar}=1$ nếu \code{solver_status=OPTIMAL} đồng thời
+\code{optimality_proven=True}. Quy tắc trung bình được áp dụng là
+\begin{align}
+ \bar t_{ia}&=\frac{t_{ia1}+t_{ia2}}{2}, &
+ \bar t_a&=\frac{1}{N}\sum_{i=1}^{N}\bar t_{ia},\label{eq:36time}\\
+ \bar O_a&=\frac12\sum_{i=1}^{N}\sum_{r=1}^{2}o_{iar}, &
+ R_a&=\frac{\bar O_a}{N}\,100\% .\label{eq:36optimal}
+\end{align}
+$\bar O_a$ là \emph{số bộ tối ưu trung bình mỗi đợt}, nên có thể là 61,5;
+đây không phải số lượng bộ phân biệt. Bổ sung hai thước đo nguyên:
+$O_{\cap}$ đếm bộ tối ưu ở cả hai đợt và $O_{\cup}$ đếm bộ tối ưu ở ít
+nhất một đợt của cùng cấu hình. Không trung bình các giá trị đỉnh để tạo
+ra một ``giá trị tối ưu trung bình'' cho một bài toán.
+
+Chỉ lấy trung bình thời gian của các lượt thành công sẽ bỏ qua các bài
+khó và các timeout. Vì vậy, cùng với trung bình thời gian thực tế trên
+\emph{mọi} lượt, báo cáo sử dụng PAR-2:
+\begin{equation}
+ q_{iar}=\begin{cases}
+ t_{iar},&o_{iar}=1,\\
+ 2T=72,&o_{iar}=0,
+ \end{cases}
+ \qquad \operatorname{PAR2}_a=\frac{1}{2N}\sum_{i,r}q_{iar}.
+ \label{eq:36par2}
+\end{equation}
+PAR-2 thấp hơn là tốt hơn. Việc gán 72 giây là \emph{quy tắc phạt của
+thước đo}, không thay hay xóa thời gian gốc trong CSV. Mọi dòng OPTIMAL
+được chọn đều có thời gian không vượt 36 giây. Các thời gian timeout có
+thể vượt 36 giây do trễ kết thúc tiến trình; năm ngoại lệ lớn được công
+bố riêng ở Mục~\ref{sec:36overruns}.
+
+Đã kiểm tra mỗi tệp đủ tích Descartes $N\times3\times2$, không trùng
+bộ--phương pháp--mã hóa trong cùng tệp, và cùng miền bộ dữ liệu giữa hai
+đợt. Tất cả các dòng OPTIMAL đều có đỉnh, cờ chứng nhận và nội dung
+\code{proof}. Không phát hiện hai giá trị tối ưu khác nhau cho cùng bộ
+trong bốn tệp; các incumbent có ghi nhận không thấp hơn giá trị đã được
+chứng nhận ở những dòng khác. Mọi giá trị đỉnh có sẵn đều nằm trong
+$[\LB,\UB]$, và mọi điện năng có sẵn đều khớp $\sum_iw_it_i$ của đầu vào.
+Các kiểm tra này xác nhận tính nhất quán của số liệu đã lưu; CSV không
+lưu đầy đủ lịch nên không cho phép tái kiểm tra độc lập mọi lịch timeout.
+
+\subsection{Overall performance on the 1993 instances}
+Bảng~\ref{tab:36main1993} trình bày kết quả trung bình trên đủ 130 bộ.
+Incremental SAT--staircase đạt $\bar O=70{,}5$, tương ứng $54{,}23\%$,
+và PAR-2 tốt nhất, $34{,}84$ giây. Incremental SAT--pairwise đứng sau
+về số tối ưu với $66{,}5$; chênh lệch 4 bộ trung bình, hay khoảng
+3,08 điểm phần trăm, là lợi ích quan sát được khi thay pairwise bằng
+staircase trong phương pháp này.
+
+\begin{table}[pos=H]
+\caption{Bộ 1993, $N=130$, hai đợt 36 giây mỗi cấu hình. $\bar O$: số bộ tối ưu TB/đợt; TO: tỷ lệ timeout; $\bar t$: thời gian thực tế TB; $O_{\cap},O_{\cup}$: tối ưu cả hai/ít nhất một đợt. Thời gian tính bằng giây.}
+\label{tab:36main1993}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}lXrrrrrr@{}}
+\toprule
+Phương pháp & Mã hóa & $\bar O$ & TO (\%) & $\bar t$ & PAR-2 & $O_{\cap}$ & $O_{\cup}$\\\midrule
+\reportrows{summary_1993.tex}
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Staircase cũng tăng số tối ưu trung bình của Multiple SAT từ 59 lên
+61,5 và của MaxSAT từ 54,5 lên 64. Mức tăng của MaxSAT là 9,5 bộ,
+lớn hơn hai phương pháp SAT lặp trong tập dữ liệu này. Tuy vậy,
+Incremental SAT--staircase vẫn đạt số tối ưu nhiều nhất trong các cấu
+hình được xét. Tính trên hợp của toàn bộ sáu cấu hình và hai đợt,
+có 73/130 bộ được ít nhất một lượt chứng nhận tối ưu; 57 bộ còn lại
+chưa có chứng nhận trong các nguồn 36 giây. Không cộng các $O_{\cup}$
+giữa các cấu hình vì nhiều cấu hình giải được cùng một bộ.
+
+Trung bình thời gian thực tế $\bar t$ của Incremental--pairwise là
+158,44 giây, trong khi PAR-2 chỉ là 36,87 giây. Hai đại lượng trả lời
+hai câu hỏi khác nhau: $\bar t$ phản ánh tổng thời gian được ghi lại,
+còn PAR-2 phản ánh thành công trong ngân sách kèm mức phạt cố định.
+Khoảng cách rất lớn này đến từ các timeout bất thường, không phải
+lượt tối ưu nào cũng chạy lâu hơn ngân sách. Vì vậy không dùng riêng
+$\bar t$ để xếp hạng hiệu quả giải đúng hạn.
+
+\begin{figure}[pos=htbp]
+\centering
+\includegraphics[width=\linewidth]{\reportdir/optimal_rates.pdf}
+\caption{Tỷ lệ lượt chứng nhận tối ưu khi gộp hai đợt 36 giây trên từng bộ dữ liệu. Mỗi cột 1993 dựa trên 260 lượt; mỗi cột 2013 dựa trên 200 lượt. Các cột là tỷ lệ quan sát, không phải khoảng tin cậy. Biểu đồ được tạo bằng cnsplots kết hợp Matplotlib.}
+\label{fig:36rates}
+\end{figure}
+
+\subsubsection{Results for the larger benchmark families}
+\begin{table}[pos=H]
+\caption{Số bộ tối ưu trung bình mỗi đợt trong một số họ của bộ 1993. M/I/X là Multiple/Incremental/MaxSAT; P/S là pairwise/staircase. Dòng toàn bộ gồm cả các họ không liệt kê.}
+\label{tab:36families}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}Xrrrrrrr@{}}
+\toprule
+Họ & $N$ & M-P & M-S & I-P & I-S & X-P & X-S\\\midrule
+\reportrows{families.tex}
+\bottomrule
+\end{tabularx}
+\end{table}
+Với ngân sách ngắn, LUTZ2 và WARNECKE chưa có lượt tối ưu ở bất kỳ
+cấu hình nào. Đây là kết quả chưa giải được trong ngân sách, không
+phải chứng minh vô nghiệm. Trong BUXEY, GUNTHER và SAWYER30,
+Incremental--staircase lần lượt đạt trung bình 3,0; 3,5 và 2,5 bộ
+tối ưu trên 10 bộ mỗi họ. Số bộ mỗi họ ở đây được đếm từ tập cục bộ,
+không lấy theo bảng nhóm của bài báo chính.
+
+\subsection{Results on the long-cycle 2013 instances}
+\label{sec:362013}
+Bộ 2013 cho thấy hạn chế rõ hơn của ngân sách 36 giây. Toàn bộ
+600 lượt pairwise (ba phương pháp, 100 bộ, hai đợt) đều timeout,
+không lưu đỉnh và không công bố số biến/clause. Điều này phù hợp với
+việc tiến trình chưa đến mốc xuất thống kê của chương trình; không
+đủ dữ liệu để kết luận SAT oracle đã thực hiện một quá trình tìm
+kiếm khó hoặc để quy nguyên nhân cho bộ nhớ. Đặc biệt, không được
+điền số biến hay số clause bằng 0 cho các ô trống này.
+
+\begin{table}[pos=H]
+\caption{Bộ 2013, $N=100$, hai đợt 36 giây. Các ký hiệu như Bảng~\ref{tab:36main1993}; trung bình thời gian thực tế giữ nguyên lượt timeout vượt hạn.}
+\label{tab:36main2013}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}lXrrrrrr@{}}
+\toprule
+Phương pháp & Mã hóa & $\bar O$ & TO (\%) & $\bar t$ & PAR-2 & $O_{\cap}$ & $O_{\cup}$\\\midrule
+\reportrows{summary_2013.tex}
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Với staircase, Incremental SAT đạt trung bình 17,5 bộ tối ưu mỗi
+đợt, cao hơn MaxSAT (13,5) và Multiple SAT (3,0), đồng thời đạt
+PAR-2 thấp nhất, 62,72 giây. Tổng cộng có 29/100 bộ được chứng nhận
+bởi ít nhất một lượt trong toàn bộ các cấu hình; tất cả các lượt
+tối ưu này thuộc staircase. Tuy nhiên, sự khác biệt giữa hai đợt
+rất lớn: toàn bộ bộ 2013 có 6 lượt tối ưu trong tệp thứ nhất và
+62 trong tệp thứ hai. Chỉ Incremental--staircase có 6 bộ tối ưu
+ở cả hai đợt; hai cấu hình staircase còn lại chưa có bộ nào đạt
+điều kiện đó. Vì vậy con số trung bình không được hiểu là mỗi
+đợt điển hình đều lặp lại đúng số lượng thành công ấy.
+
+Những kết quả này ủng hộ việc dùng staircase thay cho pairwise
+trong các nguồn được xét, nhưng không chứng minh ưu thế tuyệt đối
+trên mọi tập SALB3PM. Ngoài tỷ lệ tối ưu thấp, số lượng timeout
+trước công bố thống kê còn cho thấy chi phí dựng biểu diễn và mạch
+mục tiêu cần được theo dõi rõ hơn trong các thí nghiệm tiếp theo.
+
+\subsection{Matched runtime comparisons and encoding size}
+\subsubsection{Runtime on shared certified instances}
+Để so sánh tốc độ hai phương pháp A và B, chọn đúng các bộ mà
+\emph{cả hai phương pháp đều tối ưu ở cả hai đợt}, giữ mã hóa cố
+định. Với từng bộ, lấy trung bình hai thời gian rồi mới tính trung
+bình trên tập chung. Đây là phép so sánh cùng bài toán; không so
+trực tiếp hai trung bình tính trên các tập thành công khác nhau.
+
+\begin{table}[pos=H]
+\caption{So sánh ghép cặp trên bộ 1993. $N_{AB}$ là số bộ tối ưu bởi cả A và B ở cả hai đợt; $\bar t_A/\bar t_B>1$ nghĩa là A chậm hơn B trên chính tập chung này.}
+\label{tab:36paired}
+\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\linewidth}{@{}llXrrrr@{}}
+\toprule
+Bộ & Mã hóa & A / B & $N_{AB}$ & $\bar t_A$ & $\bar t_B$ & Tỷ số\\\midrule
+\reportrows{paired.tex}
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Incremental SAT nhanh hơn Multiple SAT trên tập chung của cả
+pairwise lẫn staircase: tỷ số thời gian Multiple/Incremental lần
+lượt là 2,87 và 2,24. Khi so với MaxSAT, tỷ số
+Incremental/MaxSAT bằng 0,76 cho pairwise và 0,81 cho staircase.
+Các tỷ số là tỷ số của hai trung bình số học, không phải trung
+bình các tỷ số và không phải một kiểm định có ý nghĩa thống kê.
+Trên bộ 2013 không có tập chung thỏa điều kiện bốn lượt đều
+OPTIMAL cho bất kỳ cặp phương pháp nào, nên không báo cáo tỷ số
+tốc độ ghép cặp cho tập này.
+
+\begin{figure}[pos=htbp]
+\centering
+\includegraphics[width=\linewidth]{\reportdir/cactus_both_optimal.pdf}
+\caption{Đồ thị cactus chỉ dùng các bộ tối ưu ở cả hai đợt của từng cấu hình; trục tung là trung bình thời gian hai đợt theo thang logarit. Tập bộ của các đường có thể khác nhau, nên đồ thị bổ sung thông tin độ bao phủ, không thay phép so sánh ghép cặp ở Bảng~\ref{tab:36paired}. P/S là pairwise/staircase. Bộ 2013 chỉ có Incremental--staircase với bộ tối ưu ở cả hai đợt.}
+\label{fig:36cactus}
+\end{figure}
+
+\begin{figure}[pos=htbp]
+\centering
+\includegraphics[width=.85\linewidth]{\reportdir/encoding_scatter.pdf}
+\caption{So sánh pairwise và staircase trên cùng bộ 1993, giới hạn ở những bộ tối ưu ở cả hai mã hóa và hai đợt của cùng phương pháp. Điểm dưới đường chéo thể hiện staircase nhanh hơn. Mỗi tọa độ là trung bình hai thời gian thực tế.}
+\label{fig:36scatter}
+\end{figure}
+
+So sánh trực tiếp hai mã hóa trên tập chung của từng phương pháp
+cho tỷ số thời gian pairwise/staircase bằng 1,99 trên 59 bộ của
+Multiple, 1,58 trên 64 bộ của Incremental và 2,01 trên 52 bộ của
+MaxSAT. Các giá trị này bổ sung bằng chứng cho lợi ích của staircase
+ở các trường hợp đã hoàn tất; không gán các tỷ số đó cho toàn bộ
+130 bộ hoặc cho các trường hợp timeout.
+
+\subsubsection{Input-formula counts and incumbent availability}
+Các trường \code{variables} và \code{clauses} là thống kê công
+thức đầu vào được công bố lần cuối, gồm mạch mục tiêu và các ngưỡng
+đã thêm, không phải chỉ riêng miền khả thi. Chúng không bao gồm
+clause học trong CDCL hay mọi bộ đếm nội bộ RC2, cũng không phải
+phép đo RAM. Với timeout, thống kê có thể mới phản ánh một trạng
+thái trung gian. Bảng~\ref{tab:36sizes} chỉ lấy trung bình trên
+những bộ có đủ số liệu ở cả hai mã hóa và cả hai đợt của cùng
+phương pháp để tránh so hai tập đầu vào khác nhau.
+
+\begin{table}[pos=H]
+\caption{Kích thước công thức được ghi nhận trên các bộ 1993 có đủ thống kê ghép cặp. P/S là pairwise/staircase; $N$ là số bộ chung. Các số biến và clause là trung bình số học qua hai đợt và $N$ bộ; giảm clause là $100(1-C_S/C_P)$. Bộ 2013 không có cặp thống kê đầy đủ.}
+\label{tab:36sizes}
+\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\linewidth}{@{}lXrrrrrr@{}}
+\toprule
+Bộ & Phương pháp & $N$ & Biến P & Biến S & Clause P & Clause S & Giảm (\%)\\\midrule
+\reportrows{paired_sizes.tex}
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Trên tập ghép cặp 1993, staircase giảm trung bình số clause khoảng
+41,5--43,0\%, trong khi số biến giảm ít hơn nhiều. Đây là giảm
+kích thước công thức đầu vào được quan sát, phù hợp với việc
+tránh các ràng buộc EO pairwise bậc hai; không quy toàn bộ chênh
+lệch cho một thành phần riêng lẻ vì các ngưỡng tối ưu và trạng
+thái công bố cuối có thể khác nhau giữa các phương pháp.
+
+\begin{table}[pos=H]
+\caption{Thống kê có sẵn và incumbent cuối lượt. $N_s/N_r$: số lượt có đủ số biến/clause trên tổng lượt; Biến và Clause là trung bình trên các lượt có dữ liệu. Cột Inc là phần trăm lượt lưu được đỉnh cuối, không nhất thiết được tìm trước giây 36; thiếu đỉnh không đồng nghĩa chưa từng có nghiệm bên trong solver. Các trung bình ở hai mã hóa có thể dựa trên tập khác nhau và không dùng để tính tỷ lệ giảm.}
+\label{tab:36stats}
+\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\linewidth}{@{}lXrrrr@{}}
+\toprule
+Phương pháp & Mã hóa & $N_s/N_r$ & Biến & Clause & Inc (\%)\\\midrule
+\multicolumn{6}{l}{\textbf{Bộ 1993}}\\
+\reportrows{statistics_1993.tex}
+\midrule\multicolumn{6}{l}{\textbf{Bộ 2013}}\\
+\reportrows{statistics_2013.tex}
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Trên bộ 2013, các lượt staircase có thống kê chứa trung bình
+khoảng 334 nghìn biến và 2,25--2,33 triệu clause. Đây là quy mô
+đáng kể dù mỗi đầu vào chỉ có 20 tác vụ, do $c=1000$.
+Trong các lượt staircase của Multiple và Incremental, tỷ lệ có
+đỉnh cuối lần lượt là 88,0\% và 87,5\%, cao hơn nhiều tỷ lệ tối
+ưu 3,0\% và 17,5\%. Khoảng cách này thể hiện khác biệt giữa tìm
+được một incumbent và chứng minh không còn nghiệm tốt hơn.
+RC2 trong mã hiện tại chỉ ghi nhận nghiệm sau khi hoàn tất tối
+ưu; vì thế MaxSAT timeout thường không có đỉnh trong CSV. Không
+dùng riêng tỷ lệ Inc để kết luận solver nào tìm nghiệm khả thi
+tốt hơn khi cơ chế công bố nghiệm khác nhau.
+
+\subsection{Time-limit anomalies and limits of the comparison}
+\label{sec:36overruns}
+Năm lượt có thời gian thực tế lớn hơn $2T=72$ giây đều là timeout,
+được liệt kê đầy đủ trong Bảng~\ref{tab:36overruns}. Các giá trị
+này được giữ nguyên trong trung bình thời gian và phụ lục; không
+cắt về 36 giây, xóa dòng hay đổi nhãn thành tối ưu. Những nguyên
+nhân như chờ tiến trình, treo hệ thống hoặc tạm dừng máy chưa có
+log để xác nhận, nên báo cáo không gán nguyên nhân cụ thể.
+
+\begin{table}[pos=H]
+\caption{Các timeout có thời gian thực tế lớn hơn 72 giây, đều nằm trong các tệp hậu tố \code{_2}. Đây là ngoại lệ của việc thực thi giới hạn, không phải ngân sách thực nghiệm mới.}
+\label{tab:36overruns}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}lXllr@{}}
+\toprule
+Bộ & Instance & Phương pháp & Mã hóa & Thời gian (s)\\\midrule
+\reportrows{overruns.tex}
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Hai đợt được gộp để lấy trung bình mô tả, nhưng chỉ có hai quan
+sát cho mỗi cấu hình--bộ dữ liệu; chưa đáp ứng khuyến nghị ít
+nhất ba lần lặp trong quy trình dự án. Không báo cáo kiểm định
+thống kê hoặc khẳng định rằng chênh lệch tốc độ chỉ do mã hóa.
+Năm lượt vượt hạn cũng khiến incumbent cuối lượt không thể
+luôn được diễn giải là incumbent tại đúng giây 36. Ngược lại,
+các số lượng OPTIMAL vẫn tương ứng các lượt hoàn tất không
+vượt ngân sách trong những CSV đã kiểm tra.
+
+Các tệp 36 giây chỉ chứa Multiple SAT, Incremental SAT và
+MaxSAT. Không có kết quả Gurobi, CPLEX MIP, CPLEX CP, CP-SAT,
+PB native, Binary SAT hay paper cuts để xây dựng đối chứng
+định lượng trong phạm vi này. Vì vậy báo cáo hoàn thiện so
+sánh SAT/MaxSAT và ablation pairwise--staircase theo số liệu
+hiện có; phần đối chứng ILP/CP theo hướng dẫn bài tập vẫn chưa
+có dữ liệu, không được suy diễn từ bảng kết quả của bài báo
+gốc hoặc từ khả năng hỗ trợ phương pháp trong mã nguồn.
+
+Toàn bộ 230 bộ được liệt kê tại Phụ lục~\ref{app:36details};
+các bảng trung bình và đồ thị được tái tạo bằng chương trình
+tổng hợp từ đúng bốn CSV nguồn. Biểu đồ sử dụng cnsplots
+0.8.0 \cite{cnsplots} kết hợp Matplotlib; không nối thêm kết
+quả thuộc ngân sách khác vào các đường biểu diễn này.

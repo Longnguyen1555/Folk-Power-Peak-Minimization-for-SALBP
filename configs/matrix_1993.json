@@ -3,8 +3,8 @@
   "methods": ["multiple_sat", "incremental_sat", "maxsat"],
   "encodings": ["pairwise", "staircase"],
   "objective": "peak",
-  "time_limit": 30,
+  "time_limit": 36,
   "repeat": 1,
   "resume": true,
-  "out": "experiments/matrix_1993_sat_maxsat_30s.csv"
+  "out": "experiments/matrix_1993_sat_maxsat_36s.csv"
 }

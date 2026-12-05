@@ -1,0 +1,11 @@
+{
+  "datasets": ["benchmarks/1993/*.3pm", "benchmarks/2013/*.3pm"],
+  "methods": ["maxsat", "multiple_sat", "incremental_sat", "gurobi", "cpsat"],
+  "encodings": ["staircase", "binary", "pairwise"],
+  "sat_backends": ["cadical195", "glucose3"],
+  "objective": "peak",
+  "time_limit": 36,
+  "repeat": 1,
+  "resume": true,
+  "out": "experiments/matrix_1993_2013_36s.csv"
+}

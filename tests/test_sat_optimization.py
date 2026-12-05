@@ -6,7 +6,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from salb3pm.cnf import BinaryObjectiveBound, binary_objective_bank, encode
+from salb3pm.cnf import (
+    BinaryObjectiveBound,
+    Formula,
+    binary_objective_bank,
+    binary_thresholds,
+    encode,
+)
 from salb3pm.model import Instance, Schedule, load_instance, validate
 import salb3pm.solvers.sat as workflows
 import salb3pm.backends as backends
@@ -29,7 +35,26 @@ def test_binary_comparator_exhaustive():
                 assert satisfied == (value <= bound), (value, bound, clauses)
 
 
-@pytest.mark.parametrize("encoding", ["pairwise", "staircase"])
+def test_binary_thresholds_exhaustive():
+    from pysat.solvers import Solver
+
+    for upper in range(17):
+        formula = Formula()
+        thresholds = binary_thresholds(formula, "test_bit", 0, upper)
+        bits = [formula.pool.new("test_bit", 0, i) for i in range(upper.bit_length())]
+        with Solver(name="glucose3", bootstrap_with=formula.clauses) as solver:
+            for value in range(1 << len(bits)):
+                assumptions = [
+                    bit if value & (1 << i) else -bit for i, bit in enumerate(bits)
+                ]
+                assert solver.solve(assumptions=assumptions) == (value <= upper)
+                if value <= upper:
+                    for limit, lit in enumerate(thresholds):
+                        wrong = -lit if value <= limit else lit
+                        assert not solver.solve(assumptions=[*assumptions, wrong])
+
+
+@pytest.mark.parametrize("encoding", ["pairwise", "staircase", "binary"])
 def test_reusable_peak_bank_projected_schedules(encoding):
     pytest.importorskip("pysat.pb")
     from pysat.solvers import Solver
@@ -47,14 +72,14 @@ def test_reusable_peak_bank_projected_schedules(encoding):
                 for (i, k), lit in base.stations.items():
                     yes = (
                         schedule.stations[i] <= k
-                        if encoding == "staircase"
+                        if encoding != "pairwise"
                         else schedule.stations[i] == k
                     )
                     assumptions.append(lit if yes else -lit)
                 for (i, t), lit in base.starts.items():
                     yes = (
                         schedule.starts[i] <= t
-                        if encoding == "staircase"
+                        if encoding != "pairwise"
                         else schedule.starts[i] == t
                     )
                     assumptions.append(lit if yes else -lit)

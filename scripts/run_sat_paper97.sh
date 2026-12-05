@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Usage: bash scripts/run_sat_paper97.sh DATASET_DIR [CUTOFF_SECONDS] [REPEATS] [OUTPUT_CSV]
+# Usage: bash scripts/run_sat_paper97.sh DATASET_DIR [36] [REPEATS] [OUTPUT_CSV]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PYTHON="${PYTHON:-python3}"
 DATASET="${1:-benchmarks/paper_97}"
-CUTOFF="${2:-3600}"
+CUTOFF="${2:-36}"
+if [[ ! "$CUTOFF" =~ ^36(\.0+)?$ ]]; then
+  echo "Matrix runs require a 36-second time limit" >&2
+  exit 2
+fi
 REPEATS="${3:-1}"
-OUTPUT="${4:-experiments/sat_paper97_${CUTOFF}s_r${REPEATS}.csv}"
+OUTPUT="${4:-experiments/sat_paper97_36s_r${REPEATS}.csv}"
 MANIFEST="${OUTPUT%.csv}.instances.json"
 
 # Reject the 130-instance collection and incorrect published parameters.

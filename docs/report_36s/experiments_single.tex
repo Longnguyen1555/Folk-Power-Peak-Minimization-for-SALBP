@@ -1,0 +1,133 @@
+\subsection{Protocol and scope}
+Phần này chỉ sử dụng hai tệp \code{matrix_1993_36s_2.csv} và
+\code{matrix_2013_36s_2.csv} trong thư mục \code{experiments/}. Mỗi tệp ghi đúng một lượt cho ba
+phương pháp (Multiple SAT, Incremental SAT, MaxSAT) và hai mã hóa (pairwise,
+staircase), cùng mục tiêu \code{peak} và ngân sách danh nghĩa $T=36$ giây. Không
+gộp với các tệp 36 giây không có hậu tố \code{_2}, tệp 30 giây hay tệp 3\,600 giây.
+
+\begin{table}[pos=H]
+\caption{Nguồn dữ liệu đánh giá. OPT là số lượt có \code{solver\_status=OPTIMAL}
+và \code{optimality\_proven=True}; TO là số lượt \code{TIMEOUT}.}
+\label{tab:single-sources}
+\centering\small
+\begin{tabular}{lrrrrr}
+\toprule
+Bộ & Tệp CSV & Số bộ & Số lượt & OPT & TO\\
+\midrule
+1993 & \code{matrix_1993_36s_2.csv} & 130 & 780 & 386 & 394\\
+2013 & \code{matrix_2013_36s_2.csv} & 100 & 600 & 62 & 538\\
+\midrule
+Tổng & Hai tệp & 230 & 1\,380 & 448 & 932\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Bộ 1993 có $7\le n\le89$, $1\le m\le26$ và $6\le c\le666$; bộ 2013 có
+$n=20$, $2\le m\le16$ và $c=1000$. Mỗi cấu hình có đúng 130 lượt trên bộ 1993
+và 100 lượt trên bộ 2013. Do chỉ có một lượt trên mỗi cấu hình--bộ dữ liệu, các
+tỷ lệ dưới đây là thống kê mô tả, không phải trung bình nhiều lần lặp hay kiểm
+định ý nghĩa thống kê.
+
+Với một cấu hình $a$, báo cáo số bộ chứng nhận tối ưu $O_a$, tỷ lệ timeout,
+wall-clock trung bình $\bar t_a$, và
+\begin{equation}
+ \operatorname{PAR2}_a=\frac1N\sum_{i=1}^{N}
+ \begin{cases}t_{ia},&\text{nếu lượt }i\text{ là OPTIMAL},\\2T,&\text{nếu TIMEOUT}.
+ \end{cases}
+ \label{eq:single-par2}
+\end{equation}
+PAR-2 quy timeout thành 72 giây nhưng không thay đổi dữ liệu gốc. $\bar t_a$ giữ
+nguyên thời gian ghi trong CSV; vì vậy có thể lớn hơn 36 giây khi cơ chế cắt tiến
+trình kết thúc muộn.
+
+\subsection{Results on the 1993 benchmark}
+\begin{table}[pos=H]
+\caption{Kết quả của một lượt 36 giây trên bộ 1993 ($N=130$). $O$ là số bộ
+chứng nhận tối ưu; thời gian tính bằng giây.}
+\label{tab:single-1993}
+\centering\small
+\begin{tabular}{llrrrr}
+\toprule
+Phương pháp & Mã hóa & $O$ & TO (\%) & $\bar t$ & PAR-2\\
+\midrule
+Multiple SAT & pairwise  & 59 & 54,6 & 21,35 & 40,57\\
+Multiple SAT & staircase & 63 & 51,5 & 20,29 & 38,57\\
+Incremental SAT & pairwise  & 69 & 46,9 & 297,03 & 35,71\\
+Incremental SAT & staircase & 73 & 43,8 & 18,29 & 33,84\\
+MaxSAT & pairwise  & 57 & 56,2 & 28,60 & 41,96\\
+MaxSAT & staircase & 65 & 50,0 & 19,62 & 37,37\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Incremental--staircase chứng nhận nhiều bộ nhất, 73/130 (56,2\%), và có PAR-2
+thấp nhất, 33,84 giây. Với từng phương pháp, staircase tăng số bộ tối ưu so với
+pairwise lần lượt 4 (Multiple), 4 (Incremental) và 8 (MaxSAT). Để tách so sánh
+tốc độ khỏi khác biệt độ bao phủ, chỉ xét các bộ mà cả pairwise và staircase của
+cùng một phương pháp đều OPTIMAL. Trên 59, 69 và 57 bộ ghép cặp tương ứng,
+tỷ số thời gian pairwise/staircase là 1,56, 1,33 và 2,04 cho Multiple,
+Incremental và MaxSAT. Như vậy staircase nhanh hơn trên tập ghép cặp này, nhưng
+không được diễn giải là bảo đảm nhanh hơn trên các lượt timeout.
+
+Thống kê công thức đầu vào có đủ cho 127 bộ ghép cặp ở mỗi phương pháp. Trung
+bình staircase dùng khoảng 31\,844 biến, gần tương đương pairwise (31\,899 biến),
+nhưng chỉ khoảng 673\,6 nghìn clause so với 1\,604\,8 nghìn clause của pairwise:
+giảm 58,0\%. Sự giảm này phù hợp với việc thay các ràng buộc exactly-one bậc hai
+bằng chuỗi ngưỡng đơn điệu; nó không tự nó chứng minh là nguyên nhân duy nhất của
+chênh lệch thời gian.
+
+So sánh phương pháp trên đúng các bộ cùng OPTIMAL cũng ủng hộ Incremental SAT.
+Tỷ số thời gian Multiple/Incremental là 1,84 với pairwise (59 bộ) và 1,95 với
+staircase (63 bộ); tỷ số Incremental/MaxSAT là 0,58 với pairwise (57 bộ) và 0,74
+với staircase (65 bộ). Các tỷ số là tỷ số của các trung bình trên tập ghép cặp,
+không phải kiểm định thống kê.
+
+\subsection{Results on the 2013 benchmark}
+\begin{table}[pos=H]
+\caption{Kết quả của một lượt 36 giây trên bộ 2013 ($N=100$).}
+\label{tab:single-2013}
+\centering\small
+\begin{tabular}{llrrrr}
+\toprule
+Phương pháp & Mã hóa & $O$ & TO (\%) & $\bar t$ & PAR-2\\
+\midrule
+Multiple SAT & pairwise  & 0 & 100,0 & 36,74 & 72,00\\
+Multiple SAT & staircase & 6 & 94,0 & 35,56 & 69,05\\
+Incremental SAT & pairwise  & 0 & 100,0 & 36,71 & 72,00\\
+Incremental SAT & staircase & 29 & 71,0 & 302,89 & 55,94\\
+MaxSAT & pairwise  & 0 & 100,0 & 36,71 & 72,00\\
+MaxSAT & staircase & 27 & 73,0 & 32,29 & 58,33\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Không có lượt pairwise nào chứng nhận tối ưu. Ngược lại, staircase cho 6 bộ
+tối ưu với Multiple, 29 với Incremental và 27 với MaxSAT. Hợp của các bộ được
+chứng nhận là 29/100, nghĩa là mọi bộ mà MaxSAT hoặc Multiple chứng nhận trong
+lượt này cũng nằm trong tập 29 bộ của Incremental--staircase. Đây là bằng chứng
+rõ trong phạm vi dữ liệu đã chọn rằng biểu diễn staircase cần thiết cho các đầu
+vào chu kỳ dài này, nhưng không cho phép kết luận về những cấu hình hoặc ngân
+sách không được chạy.
+
+Ở các lượt staircase bộ 2013, công thức được công bố có trung bình khoảng
+334\,416 biến và 2,389 triệu clause. Quy mô này giải thích vì sao $n=20$ không
+đồng nghĩa bài toán nhỏ khi chỉ số thời gian có $c=1000$. Không có bộ nào mà
+cả pairwise và staircase cùng OPTIMAL, nên không lập tỷ số thời gian ghép cặp
+giữa hai mã hóa trên bộ 2013.
+
+\subsection{Time-limit anomalies and limitations}
+Có năm lượt TIMEOUT vượt $2T=72$ giây: HESKIA-9/Incremental--pairwise
+(27\,241,53 s), ROSZIEG-6/Incremental--pairwise (1\,499,93 s),
+SAWYER30-3/MaxSAT--pairwise (865,28 s), WARNECKE-4/Incremental--pairwise
+(7\,487,01 s), và instance 85 của bộ 2013/Incremental--staircase
+(27\,263,54 s). Các giá trị này được giữ nguyên trong $\bar t$; chúng làm
+wall-clock trung bình của Incremental--pairwise trên bộ 1993 và
+Incremental--staircase trên bộ 2013 tăng mạnh. Vì vậy, xếp hạng chính dựa trên
+số OPTIMAL và PAR-2, đồng thời công bố cả $\bar t$ để minh bạch.
+
+Các CSV chỉ có Multiple SAT, Incremental SAT và MaxSAT. Không có số liệu cho
+Gurobi, CPLEX, CP-SAT, Binary SAT, paper cuts hoặc PB native; báo cáo không suy
+diễn so sánh định lượng cho chúng. CSV cũng không lưu cấu hình máy, phiên bản
+phần mềm hay commit đã chạy, nên kết quả cần được hiểu là ảnh chụp thực nghiệm
+của đúng hai tệp nguồn này. SHA-256 của hai nguồn lần lượt là
+\code{bcc26d66...88693b7ad8} và \code{720c326d...2bf714a097}.

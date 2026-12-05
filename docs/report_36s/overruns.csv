@@ -1,0 +1,6 @@
+﻿dataset,source,instance,method,encoding,runtime,peak
+1993,matrix_1993_36s_2.csv,HESKIA-9.3pm,incremental_sat,pairwise,27241.531345,
+1993,matrix_1993_36s_2.csv,ROSZIEG-6.3pm,incremental_sat,pairwise,1499.933239,109
+1993,matrix_1993_36s_2.csv,SAWYER30-3.3pm,maxsat,pairwise,865.275653,
+1993,matrix_1993_36s_2.csv,WARNECKE-4.3pm,incremental_sat,pairwise,7487.014823,
+2013,matrix_2013_36s_2.csv,instance_n=20_85.3pm,incremental_sat,staircase,27263.54485,87

@@ -1,20 +1,20 @@
-"""The sole SAT oracle: PySAT CaDiCaL195. No implicit backend fallback."""
+"""PySAT oracles with conflict-budget deadline polling."""
 
 import time
 
 CADICAL = "cadical195"
+SAT_BACKENDS = (CADICAL, "glucose3")
 
 
 class SATBackend:
-    def __init__(self, clauses):
+    def __init__(self, clauses, name=CADICAL):
         from pysat.solvers import Solver
 
-        self.solver = Solver(name=CADICAL, bootstrap_with=clauses)
-        self.name = "pysat:" + CADICAL
+        self.solver = Solver(name=name, bootstrap_with=clauses)
+        self.name = "pysat:" + name
 
     def solve(self, deadline):
-        # CaDiCaL does not implement PySAT's interrupt API. Keep its learned
-        # state across budget slices and check the deadline between slices.
+        # Keep learned state across budget slices for both oracles.
         # A slice is not a hard wall-clock limit; benchmarks use subprocesses.
         try:
             while time.monotonic() < deadline:

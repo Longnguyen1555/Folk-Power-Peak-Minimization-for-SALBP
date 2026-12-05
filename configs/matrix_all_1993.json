@@ -6,8 +6,8 @@
   ],
   "encodings": ["pairwise", "staircase"],
   "objective": "peak",
-  "time_limit": 30,
+  "time_limit": 36,
   "repeat": 1,
   "resume": true,
-  "out": "experiments/matrix_all_1993_30s.csv"
+  "out": "experiments/matrix_all_1993_36s.csv"
 }

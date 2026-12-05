@@ -30,7 +30,7 @@ For every station `k`, pair `i<j` and time `t`, add
 
 This forbids coincident processing on the same workstation while allowing concurrency across stations.
 
-The reference encoding replaces `Q` and `B` with one-hot variables `X_i,k` and `S_i,t`, uses exactly-one + pairwise AMO and explicit incompatible-choice pairs. The two encodings define the same feasible projected schedules; tests exercise all fixed station/start combinations for a small instance.
+The pairwise encoding uses one-hot variables `X_i,k` and `S_i,t`, with exactly-one clauses and explicit incompatible-choice pairs. The binary encoding uses bit vectors and derives the station and start thresholds through Boolean comparators. Tests verify the feasibility and objective bound of each fixed station/start combination on a small instance under all three encodings.
 
 ## Tightening power using PySAT PBEnc
 
@@ -40,7 +40,7 @@ Multiple and Incremental SAT use a reusable binary objective circuit. With bits 
 - **Incremental SAT:** instantiate the solver and objective circuit once, then permanently append comparator clauses for each stricter bound. Native PySAT retains the CDCL engine and learned state. This follows the uploaded Sudoku project's reusable-counter/permanent-bound idea; Sudoku's Multiple uses binary search with temporary assumptions, which is deliberately not adopted here, following the user's selected semantics. Power weights are represented in binary rather than replicated as totalizer inputs.
 - **Paper cuts:** if a SAT model has load `≥ best_peak` at `t`, find an inclusion-minimal active task subset with weight `≥ best_peak`. Ban all its members from being simultaneously active, for **every** time slot. Every schedule improving the incumbent must satisfy that cut. Repetition to UNSAT is exact, though slower than direct PB bounds on some instances.
 
-Binary SAT uses the same binary objective circuit with a comparator for each midpoint. PySAT CaDiCaL uses repeated conflict-budget slices on the same solver to check the deadline, since its interrupt API is unsupported; CaDiCaL195 is the only SAT backend, with no alternate solver or DPLL fallback. A conflict slice is not a hard wall-clock limit: use the supervised subprocess runner for externally enforced cutoffs.
+Binary SAT uses the same binary objective circuit with a comparator for each midpoint. CaDiCaL195 and Glucose3 use repeated conflict-budget slices on the same solver to check the deadline. The matrix runner enforces the 36-second budget at the subprocess level.
 
 ## Binary weighted MaxSAT
 
@@ -51,7 +51,7 @@ is exactly V; minimization makes it equal to the actual global peak. For
 `station_peak_sum`, bound the weighted station-capacity bank by V and penalize
 the same binary bits. RC2's cost is checked against the decoded schedule.
 
-Only RC2 with CaDiCaL195 is used. Original MSAT-E binary export, including its
+RC2 can use either CaDiCaL195 or Glucose3. Original MSAT-E binary export, including its
 reduction rules, lives in `salb3pm/paper.py`; the shared model lives in
 `salb3pm/cnf.py`. These are distinct feasibility formulations with the same
 SALB3PM objective. Paper export normalizes the lower bound to `max(w_i)`, uses
@@ -79,11 +79,11 @@ A distinct optional objective `station_peak_sum = Σ_k max{w_i : k_i=k}` capture
 ## Research protocol and known limitations
 
 Use identical input instances, a fixed machine and independent schedule validation.
-SAT and MaxSAT use CaDiCaL195 exclusively; PB clauses use Binary Merger. Gurobi
-and CP-SAT retain their native engines and run on one thread/worker. Report
-OPTIMAL separately from TIMEOUT with an incumbent. In-process RC2 has only an
-advisory time limit; CaDiCaL checks deadlines between conflict-budget slices.
-Use the isolated subprocess runner for externally enforced cutoffs.
+SAT and MaxSAT can use CaDiCaL195 or Glucose3. PB clauses use Binary Merger.
+Gurobi and CP-SAT retain their native engines and run on one thread/worker.
+Report OPTIMAL separately from TIMEOUT with an incumbent. In-process RC2 has
+an advisory time limit. Use the isolated matrix runner for the 36-second
+subprocess budget.
 
 The source is split into `backends.py`, `results.py` and the `solvers/` package;
 `from salb3pm.solvers import solve` remains the public dispatcher. `cnf_clauses`

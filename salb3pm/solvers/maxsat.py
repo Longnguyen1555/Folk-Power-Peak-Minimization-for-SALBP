@@ -1,4 +1,4 @@
-"""Binary weighted MaxSAT using RC2 with a CaDiCaL SAT oracle."""
+"""Binary weighted MaxSAT using RC2 with a selectable SAT oracle."""
 
 import time
 
@@ -30,17 +30,28 @@ def build_wcnf(instance, encoding="staircase", objective="peak"):
     return base, wcnf
 
 
-def solve_maxsat(instance, *, encoding="staircase", objective="peak", time_limit=60.0):
+def solve_maxsat(
+    instance,
+    *,
+    encoding="staircase",
+    objective="peak",
+    time_limit=60.0,
+    sat_backend=CADICAL,
+):
     started = time.monotonic()
     if objective == "total_energy":
         result = solve_sat(
-            instance, encoding=encoding, objective=objective, time_limit=time_limit
+            instance,
+            encoding=encoding,
+            objective=objective,
+            time_limit=time_limit,
+            sat_backend=sat_backend,
         )
         result.method = "maxsat"
         result.message = "Constant objective: feasibility suffices"
         return result
     result = SolveResult(
-        "maxsat", encoding, objective, "UNKNOWN", 0, backend="pysat:RC2/" + CADICAL
+        "maxsat", encoding, objective, "UNKNOWN", 0, backend="pysat:RC2/" + sat_backend
     )
     try:
         from pysat.examples.rc2 import RC2
@@ -55,7 +66,7 @@ def solve_maxsat(instance, *, encoding="staircase", objective="peak", time_limit
     result.cnf_peak_clauses = len(wcnf.hard) + len(wcnf.soft)
     result.solver_instances = 1
     publish(result)
-    with RC2(wcnf, solver=CADICAL, adapt=True) as rc2:
+    with RC2(wcnf, solver=sat_backend, adapt=True) as rc2:
         model = rc2.compute()
         result.iterations = 1
         if model is None:

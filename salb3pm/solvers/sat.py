@@ -3,7 +3,7 @@
 import time
 from ..model import Instance, validate
 from ..cnf import encode, station_peak_bank, binary_objective_bank
-from ..backends import SATBackend
+from ..backends import CADICAL, SATBackend
 from ..results import (
     SolveResult,
     OBJECTIVES,
@@ -20,7 +20,8 @@ def solve_sat(
     method="incremental_sat",
     encoding="staircase",
     objective="peak",
-    time_limit=60.0
+    time_limit=60.0,
+    sat_backend=CADICAL,
 ):
     if method not in ("multiple_sat", "incremental_sat", "binary_sat", "paper_cuts"):
         raise ValueError(method)
@@ -31,7 +32,11 @@ def solve_sat(
     deadline = started + time_limit
     if method == "binary_sat":
         return solve_binary_sat(
-            instance, encoding=encoding, objective=objective, time_limit=time_limit
+            instance,
+            encoding=encoding,
+            objective=objective,
+            time_limit=time_limit,
+            sat_backend=sat_backend,
         )
     if method == "paper_cuts" and objective == "station_peak_sum":
         raise ValueError("paper_cuts is a literature-specific power-peak method")
@@ -53,7 +58,7 @@ def solve_sat(
         cnf_peak_clauses=len(base.formula.clauses),
     )
     loaded_clauses = len(base.formula.clauses)
-    backend = SATBackend(base.formula.clauses)
+    backend = SATBackend(base.formula.clauses, sat_backend)
     r.solver_instances += 1
     r.backend = backend.name
     publish(r)
@@ -126,7 +131,7 @@ def solve_sat(
             r.cnf_vars = max(r.cnf_vars, base.formula.pool.top)
             r.cnf_clauses += len(addition)
             if method == "multiple_sat":
-                backend = SATBackend(base.formula.clauses + addition)
+                backend = SATBackend(base.formula.clauses + addition, sat_backend)
                 loaded_clauses = len(base.formula.clauses) + len(addition)
                 r.solver_instances += 1
                 r.backend = backend.name
@@ -163,7 +168,12 @@ def solve_sat(
 
 
 def solve_binary_sat(
-    instance: Instance, *, encoding="staircase", objective="peak", time_limit=60.0
+    instance: Instance,
+    *,
+    encoding="staircase",
+    objective="peak",
+    time_limit=60.0,
+    sat_backend=CADICAL,
 ):
     started = time.monotonic()
     deadline = started + time_limit
@@ -186,7 +196,7 @@ def solve_binary_sat(
 
     def check(bound_clauses):
         result.solver_instances += 1
-        backend = SATBackend(base.formula.clauses + bound_clauses)
+        backend = SATBackend(base.formula.clauses + bound_clauses, sat_backend)
         result.backend = backend.name
         result.cnf_peak_clauses = max(
             result.cnf_peak_clauses, len(base.formula.clauses) + len(bound_clauses)

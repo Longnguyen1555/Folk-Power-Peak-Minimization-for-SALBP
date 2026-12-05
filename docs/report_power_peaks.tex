@@ -1,7 +1,8 @@
 % !TeX program = xelatex
 % Biên dịch: xelatex -interaction=nonstopmode report_power_peaks.tex (hai lần).
-% Một tệp nguồn tự chứa; cần bộ Elsevier CAS (cas-sc.cls) và XeLaTeX.
+% Cần bộ Elsevier CAS (cas-sc.cls), XeLaTeX và thư mục đi kèm report_36s/.
 % Đối chiếu mã nguồn cục bộ ngày 23/11/2026; Git HEAD: 899efa8.
+% Phần thực nghiệm cập nhật 30/11/2026, chỉ sử dụng hai CSV hậu tố _2 có ngân sách 36 s.
 % Các trường tác giả/đơn vị để người viết điền; không tự gán danh tính.
 \documentclass[a4paper,fleqn]{cas-sc}
 \usepackage[no-math]{fontspec}
@@ -11,6 +12,7 @@
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage{amsthm}
 \usepackage{tabularx}
+\usepackage{longtable}
 \usepackage{xurl}
 \usepackage{algorithm}
 \usepackage{algpseudocode}
@@ -32,6 +34,11 @@
 \newcommand{\ind}{\mathbf{1}}
 \DeclareMathOperator{\cost}{cost}
 \newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\long\def\discard#1\enddiscard{}
+\let\enddiscard\relax
+\IfFileExists{report_36s/analysis.json}{\newcommand{\reportdir}{report_36s}}{\newcommand{\reportdir}{docs/report_36s}}
+% Primitive input keeps LaTeX file hooks outside tabular/booktabs alignments.
+\newcommand{\reportrows}[1]{\csname @@input\endcsname{\reportdir/#1}}
 \hypersetup{pdftitle={Tối thiểu hóa đỉnh công suất trong cân bằng dây chuyền lắp ráp},
  pdfauthor={Nhóm thực hiện},pdfsubject={Báo cáo SALB3PM}}
 \setlength{\emergencystretch}{2em}
@@ -48,6 +55,7 @@
 \affiliation[1]{organization={[Lớp, khoa và trường]},country={Việt Nam}}
 
 \begin{abstract}
+\discard
 Bài toán cân bằng dây chuyền lắp ráp với mục tiêu tối thiểu hóa đỉnh công suất
 (Simple Assembly Line Balancing Problem with Power Peak Minimization, SALB3PM)
 đồng thời quyết định trạm thực hiện và thời điểm bắt đầu của từng tác vụ.
@@ -61,8 +69,22 @@ và staircase, mạch mục tiêu nhị phân dùng chung, ràng buộc giả Bo
 sang CNF bằng Binary Merger, cùng các chiến lược Multiple SAT, Incremental SAT,
 Binary SAT và cắt tập tác vụ quá tải. Tính đúng được giải thích thông qua phép chiếu
 nghiệm Boolean về lịch hợp lệ và điều kiện chứng nhận tối ưu bằng UNSAT hoặc cận
-dưới. Phần thực nghiệm được dành trống để bổ sung kết quả; báo cáo hiện tại không
-đưa ra khẳng định về ưu thế thời gian chạy hay số bộ dữ liệu giải tối ưu.
+dưới. Thực nghiệm tổng hợp 2.760 lượt chạy có ngân sách danh nghĩa 36 giây trên
+130 bộ dữ liệu năm 1993 và 100 bộ năm 2013, với hai đợt chạy cho mỗi cấu hình.
+Sau khi gộp hai đợt, Incremental SAT với staircase đạt trung bình 70,5/130 và
+17,5/100 bộ tối ưu mỗi đợt, cao nhất trong sáu cấu hình được khảo sát trên
+từng tập. Báo cáo phân biệt thời gian thực tế với PAR-2 và chỉ so sánh tốc độ
+trực tiếp trên các bộ cùng được chứng nhận tối ưu; năm lượt timeout vượt xa
+ngân sách được giữ lại và công bố riêng.
+\enddiscard
+Báo cáo mô tả SALB3PM và triển khai SAT/MaxSAT với hai mã hóa miền: pairwise
+và staircase. Mục tiêu đỉnh công suất được biểu diễn bằng số nhị phân dùng chung,
+với các ràng buộc pseudo-Boolean mã hóa bằng Binary Merger. Thực nghiệm chỉ dùng
+hai CSV \code{matrix_1993_36s_2.csv} và \code{matrix_2013_36s_2.csv}, gồm
+1\,380 lượt chạy ngân sách danh nghĩa 36 giây. Incremental SAT--staircase chứng
+nhận 73/130 bộ trên 1993 và 29/100 bộ trên 2013, là độ bao phủ cao nhất trong sáu
+cấu hình được đánh giá. Báo cáo tách bạch số nghiệm chứng nhận, PAR-2 và
+wall-clock do năm timeout vượt xa ngân sách danh nghĩa.
 \end{abstract}
 \begin{keywords}
 SALB3PM \sep cân bằng dây chuyền \sep đỉnh công suất \sep SAT \sep MaxSAT
@@ -415,6 +437,7 @@ khai hiện tại. Các so sánh hiệu năng đã công bố trong bài báo g�
 chép thành kết quả của dự án này.
 
 \section{SAT-Based Exact Approach and Implemented Improvements}
+\discard
 \subsection{Overview and separation of formulation choices}
 Phần triển khai có hai lựa chọn độc lập: (i) mã hóa miền khả thi bằng
 \code{pairwise} hoặc \code{staircase}; (ii) giải tối ưu bằng SAT lặp,
@@ -835,14 +858,88 @@ không phải điện năng và không phải đỉnh tổng theo thời gian. H
 chọn này được ghi để đọc đúng phần mềm; phần mô hình chính của báo
 cáo luôn dùng mục tiêu \code{peak}.
 
-% Theo yêu cầu: giữ nguyên phần này trống, không thêm kết quả hoặc tiểu mục.
+\enddiscard
+% Phần chi tiết lịch sử được giữ vô hiệu hóa để bảo toàn dấu vết biên soạn.
+% Nội dung báo cáo chính thức, rút gọn, bắt đầu tại đây.
+\section{SAT-Based Exact Approach and Implemented Improvements}
+\label{sec:method}
+\subsection{Decision model and two feasibility encodings}
+Mọi cấu hình đều giải cùng bài toán quyết định tại ngưỡng $K$:
+\begin{equation}
+ F(K)=F_{\mathrm{feas}}\land F_{\mathrm{obj}}\land\operatorname{CNF}(V\le K),
+ \label{eq:decision-compact}
+\end{equation}
+trong đó $F_{\mathrm{feas}}$ áp đặt một trạm, một thời điểm bắt đầu cho mỗi tác vụ,
+quan hệ trước--sau và không chồng lấn trên từng trạm; $F_{\mathrm{obj}}$ áp đặt
+$p_\sigma(t)\le V$ với mọi $t$. Vì vậy $F(K)$ SAT khi và chỉ khi tồn tại lịch
+hợp lệ có đỉnh không vượt $K$.
+
+Hai mã hóa chỉ khác cách biểu diễn miền trạm và thời điểm bắt đầu. Mã hóa
+\emph{pairwise} dùng biến one-hot $X_{i,k}$ và $B_{i,u}$ cùng ràng buộc
+exactly-one. Mã hóa \emph{staircase} dùng ngưỡng
+\begin{equation}
+ Q_{i,k}\leftrightarrow[k_i\le k],\qquad
+ H_{i,t}\leftrightarrow[s_i\le t],
+ \label{eq:thresholds-compact}
+\end{equation}
+với các clause đơn điệu $\neg Q_{i,k}\lor Q_{i,k+1}$ và
+$\neg H_{i,t}\lor H_{i,t+1}$. Hoạt động của tác vụ được liên kết hai chiều:
+\begin{equation}
+ A_{i,t}\leftrightarrow(H_{i,t}\land\neg H_{i,t-t_i}).
+ \label{eq:activity-compact}
+\end{equation}
+Liên kết hai chiều này là cần thiết để mọi tác vụ đang chạy đều được tính vào tải.
+Trên một cung trước--sau $(i,j)$, thứ tự trạm và thứ tự thời gian có điều kiện
+được áp đặt bởi
+\begin{align}
+ \neg Q_{j,k}\lor Q_{i,k},\quad& 1\le k<m,\label{eq:stairprecstation}\\
+ D_{i,k}\lor D_{j,k}\lor\neg H_{j,t}\lor H_{i,t-t_i},\quad&
+ D_{i,k}:=\neg Q_{i,k}\lor Q_{i,k-1}.
+ \label{eq:stairprectime}
+\end{align}
+
+\subsection{Objective encoding and search strategies}
+Đỉnh dùng chung một số nhị phân $V=\sum_{r=0}^{q-1}2^re_r$, với
+$q=\lceil\log_2(\UB+1)\rceil$. Tại mỗi thời điểm, ràng buộc tải được đưa về PB
+\begin{equation}
+ \sum_i w_iA_{i,t}+\sum_{r=0}^{q-1}2^r\neg e_r\le2^q-1,
+ \label{eq:implpb-compact}
+\end{equation}
+tương đương $\sum_iw_iA_{i,t}\le V$. Các bất đẳng thức PB được mã hóa bằng
+Binary Merger. Khi siết ngưỡng, chỉ bổ sung comparator $V\le K$; không xây lại
+mạch mục tiêu trong Incremental SAT. Với $K=\sum_r2^rK_r$, comparator là
+\begin{equation}
+ \operatorname{LE}(e,K)=\bigwedge_{K_r=0}\left(\neg e_r\lor
+ \bigvee_{j>r:K_j=1}\neg e_j\right),
+ \label{eq:comparator}
+\end{equation}
+và không cần biến phụ mới.
+
+Multiple SAT xây lại solver sau mỗi nghiệm cải thiện. Incremental SAT giữ solver
+và các clause đã học, rồi thêm vĩnh viễn $V\le b-1$ khi nghiệm tốt nhất hiện tại
+có đỉnh $b$. Binary SAT tìm kiếm nhị phân trên $K$. MaxSAT tối thiểu hóa trực tiếp
+$V$ bằng các soft clause $(\neg e_r,2^r)$. Các phương pháp đều giải mã và kiểm tra
+lại lịch trước khi công bố giá trị đỉnh.
+
+\subsection{Certification and scope}
+Một nghiệm chỉ được gắn \code{OPTIMAL} khi đạt cận dưới hợp lệ hoặc khi ngưỡng
+nhỏ hơn nghiệm tốt nhất đã được chứng minh UNSAT; \code{TIMEOUT} chỉ cho một cận
+trên/incumbent nếu có, không phải chứng minh tối ưu hay vô nghiệm. Thực nghiệm ở
+Mục~\ref{sec:experiments} chỉ đánh giá Multiple SAT, Incremental SAT và MaxSAT
+với hai mã hóa pairwise/staircase; các backend toán học khác không có dữ liệu trong
+hai CSV được chọn.
+Tổng năng lượng không dùng để xếp hạng lịch vì bất biến với mọi lịch hợp lệ:
+\begin{equation}\label{eq:energy}
+ E(\sigma)=\sum_{t\in T}p_\sigma(t)=\sum_{i\in N}w_it_i.
+\end{equation}
+
 \clearpage
 \section{Computational Experiments}
 \label{sec:experiments}
-% Dành cho kết quả sau này. Không đưa dữ liệu lịch sử hay số liệu giả định vào đây.
-\clearpage
+\input{\reportdir/experiments_single.tex}
 
 \section{Conclusion}
+\discard
 Báo cáo đã trình bày SALB3PM với đầy đủ quyết định gán trạm, lập lịch
 không ngắt, quan hệ trước sau có điều kiện và đỉnh công suất tổng.
 Mô hình ILP và hai mô hình MaxSAT của tài liệu chính được diễn giải
@@ -857,13 +954,43 @@ và PB được mô tả theo đúng cách chúng quản lý ràng buộc và tr
 thái giải. Chứng minh cho thấy các cách mã hóa biểu diễn cùng bài
 toán quyết định và cho phép xác nhận tối ưu khi có đầy đủ điều kiện.
 
-Do Mục~4 chưa có kết quả, báo cáo chưa kết luận phương pháp nào
-nhanh hơn hoặc giải tối ưu được nhiều bộ dữ liệu hơn. Những phân
-tích kích thước CNF và tính đúng là cơ sở thiết kế; hiệu quả thực
-tế còn cần được đánh giá trên cấu hình và dữ liệu thống nhất.
-Hướng tiếp tục gồm cận dưới mạnh hơn, giảm các cặp không chồng
-lấn cần xét và đánh giá đóng góp riêng của staircase cũng như tái
-sử dụng solver, trong khi vẫn giữ đúng mô hình gốc.
+Trên 2.760 lượt có ngân sách danh nghĩa 36 giây, dữ liệu ghi nhận 820 lượt
+tối ưu và 1.940 lượt timeout. Với bộ 1993, Incremental SAT--staircase đạt
+trung bình 70,5/130 bộ tối ưu mỗi đợt và PAR-2 thấp nhất, 34,84 giây.
+Với bộ 2013, cấu hình này cũng đạt trung bình cao nhất, 17,5/100, trong
+khi ba cấu hình pairwise chưa ghi nhận tối ưu. Trên tập chung của bộ 1993,
+Incremental SAT có thời gian trung bình thấp hơn Multiple SAT; kết quả
+định lượng này không được mở rộng thành kết luận cho những trường hợp
+không có tập tối ưu chung hoặc cho các phương pháp chưa có dữ liệu.
+
+Các kết quả trên là thống kê mô tả của hai đợt được gộp, không phải một
+kiểm định ý nghĩa thống kê hay bằng chứng về mọi loại dữ liệu SALB3PM.
+Năm lượt timeout vượt xa ngân sách làm tăng trung bình thời gian thực tế,
+nên phải đọc đồng thời tỷ lệ tối ưu và PAR-2. Dữ liệu hiện có chưa cho
+phép so sánh thực nghiệm với ILP, CPLEX CP, Gurobi hay CP-SAT.
+Hướng tiếp tục gồm kiểm soát chặt thời gian tiến trình, tăng số lần lặp,
+bổ sung các đối chứng chính xác còn thiếu và phát triển cận dưới mạnh hơn.
+
+\enddiscard
+Mô hình SAT/MaxSAT giữ đúng mục tiêu cực tiểu hóa đỉnh công suất và sử dụng chung
+mạch PB cho mọi thời điểm. Cải tiến staircase thay biểu diễn one-hot bằng các biến
+ngưỡng, trong khi Incremental SAT tái sử dụng solver và các clause đã học qua các
+lần siết đỉnh; cả hai thay đổi vẫn bảo toàn mô hình quyết định~\eqref{eq:decision-compact}.
+
+Kết quả chỉ dựa trên hai lần chạy có hậu tố \code{_2}, tổng cộng 1\,380 lượt với
+ngân sách danh nghĩa 36 giây. Trên bộ 1993, Incremental--staircase chứng nhận
+73/130 bộ, cao nhất trong sáu cấu hình, đồng thời có PAR-2 thấp nhất (33,84 s).
+Trên bộ 2013, pairwise không chứng nhận tối ưu ở bất kỳ lượt nào; Incremental--
+staircase chứng nhận 29/100 bộ và MaxSAT--staircase chứng nhận 27/100 bộ. Vì thế,
+trong đúng phạm vi hai CSV này, staircase là lựa chọn mạnh hơn pairwise và
+Incremental--staircase là cấu hình có độ bao phủ cao nhất.
+
+Nhận định về thời gian cần thận trọng: năm timeout vượt xa 36 giây, trong đó có
+hai lượt Incremental--pairwise và một lượt Incremental--staircase vượt hàng nghìn
+giây. Do đó PAR-2 và số nghiệm OPTIMAL đáng tin cậy hơn trung bình wall-clock thô
+để so sánh các cấu hình. Các kết quả không đại diện cho Gurobi, CPLEX, CP-SAT,
+Binary SAT, paper cuts hay PB native, vì hai CSV được chọn không chứa các đối chứng
+đó; cũng không đủ cơ sở để suy rộng thành ưu thế tuyệt đối trên mọi dữ liệu SALB3PM.
 
 \section*{CRediT authorship contribution statement}
 \textit{[Điền họ tên và vai trò thực tế của từng thành viên trước khi nộp:
@@ -874,12 +1001,28 @@ draft, Writing -- review and editing.]}
 \textit{[Các tác giả điền tuyên bố về xung đột lợi ích phù hợp với thực tế.]}
 
 \section*{Data availability}
+\discard
 Mã nguồn của dự án được quản lý tại
 \url{https://github.com/Longnguyen1555/Folk-Power-Peak-Minimization-for-SALBP}.
-Các mô tả triển khai trong báo cáo dựa trên bản mã nguồn cục bộ đang được
-đối chiếu ngày 23/11/2026 (Git HEAD: \code{899efa8}). Khi bổ sung kết quả,
-cần ghi phiên bản mã, cấu hình và tệp dữ
-liệu tương ứng; báo cáo này chưa công bố một bộ kết quả thực nghiệm hoàn chỉnh.
+Phần mô hình giữ nội dung đã đối chiếu ngày 23/11/2026; phần thực nghiệm
+được cập nhật ngày 29/11/2026 từ bốn tệp 36 giây liệt kê tại
+Bảng~\ref{tab:36sources}. Các tệp CSV gốc được giữ nguyên.
+Thư mục \code{docs/report_36s/} chứa bảng tổng hợp, kết quả trung bình
+theo từng bộ, biểu đồ và \code{analysis.json} với SHA-256 của các nguồn.
+Chương trình \code{scripts/summarize_report_36s.py} tái tạo các bảng và
+biểu đồ mà không chạy lại solver. Các CSV không ghi commit dùng khi
+chạy, nên không gán số liệu này cho một commit suy đoán. Báo cáo chỉ
+đánh giá sáu cấu hình SAT/MaxSAT có kết quả 36 giây, không đại diện cho
+toàn bộ các bộ giải được hỗ trợ trong phần mềm.
+\enddiscard
+Mã nguồn được quản lý tại
+\url{https://github.com/Longnguyen1555/Folk-Power-Peak-Minimization-for-SALBP}.
+Phần thực nghiệm cập nhật ngày 30/11/2026 chỉ dùng
+\code{matrix_1993_36s_2.csv} và \code{matrix_2013_36s_2.csv}; các CSV gốc
+được giữ nguyên. Thư mục \code{docs/report\_36s/} chứa các bảng tái tạo,
+\code{analysis.json} cùng SHA-256 của hai nguồn. Chương trình
+\code{scripts/summarize_report_36s.py} tái tạo số liệu mà không chạy lại solver.
+CSV không ghi cấu hình máy, phiên bản phần mềm hoặc commit đã chạy.
 
 \appendix
 \section{Additional correctness details}
@@ -1002,12 +1145,67 @@ P-1 đến P-11 & Hình~3, trang in 366 của \cite{zheng2024}; giữ các dấu
 P-1', P-9', P-11' & Hình~4, trang in 367 của \cite{zheng2024}; giữ miền bit của bài báo và $\UB'$ là tổng trọng số bit.\\
 Binary Merger & Được bài báo chính sử dụng, dựa trên \cite{manthey2014}; cũng được chọn trong triển khai.\\
 Cắt tập quá tải & Phương pháp SAT của \cite{py2024}; dùng tính hợp lệ của tập trọng số để thêm cắt ở mọi khe.\\
-Staircase, mạch ngưỡng dùng lại & Các lựa chọn triển khai hiện tại; tính đúng được chứng minh trong báo cáo, hiệu năng còn chờ Mục~4.\\
+Staircase, mạch ngưỡng dùng lại & Các lựa chọn triển khai hiện tại; tính đúng được chứng minh trong báo cáo, số liệu 36 giây được phân tích tại Mục~4.\\
 Số bit tối thiểu, hoạt động hai chiều & Chuẩn hóa và làm chặt biểu diễn so với cách viết của bài báo; không đổi bài toán tối ưu.\\
 \bottomrule
 \end{tabularx}
 \end{table}
 
+\clearpage
+\section{Detailed results for the 36-second runs}
+\label{app:36details}
+\discard
+Các bảng sau báo cáo đủ 230 bộ dữ liệu, theo đúng các cấu hình của
+Mục~\ref{sec:experiments}. Mỗi ô kết quả có dạng $\bar t(o)$: $\bar t$
+là trung bình số học thời gian thực tế của hai đợt, tính bằng giây;
+$o\in\{0,1,2\}$ là số đợt chứng nhận tối ưu. Vì vậy $o=0$ không có
+nghĩa là vô nghiệm. P và S lần lượt là pairwise và staircase;
+M, I, X lần lượt là Multiple SAT, Incremental SAT và MaxSAT.
+Cột $W^*_{36}$ chỉ ghi giá trị nếu ít nhất một trong 12 lượt của cùng
+bộ chứng nhận tối ưu; dấu ``--'' nghĩa là chưa có chứng nhận trong
+các tệp 36 giây. Giá trị trung bình không được lấy làm đỉnh tối ưu mới.
+Kích thước được ghi theo $n/m/c$. Với bộ 2013, cột ID là hậu tố trong
+tên \code{instance_n=20_ID.3pm}. Các thời gian vượt hạn được giữ nguyên.
+
+\enddiscard
+Các bảng sau liệt kê đủ 230 bộ dữ liệu theo đúng sáu cấu hình của
+Mục~\ref{sec:experiments}. Mỗi ô có dạng $t(o)$, trong đó $t$ là wall-clock
+của một lượt đã chọn (giây) và $o\in\{0,1\}$ cho biết lượt đó có chứng nhận
+tối ưu hay không. P/S là pairwise/staircase; M/I/X là Multiple SAT/
+Incremental SAT/MaxSAT. Cột $W^*_{36}$ chỉ ghi khi ít nhất một trong sáu
+cấu hình chứng nhận tối ưu. Các thời gian vượt hạn được giữ nguyên.
+
+\begingroup
+\setlength{\tabcolsep}{2.1pt}
+\fontsize{8.5}{10.5}\selectfont
+\begin{longtable}{@{}llrrrrrrr@{}}
+\caption{Kết quả chi tiết của bộ 1993: thời gian và trạng thái chứng nhận của một lượt.}\label{tab:detail1993}\\
+\toprule
+Instance & $n/m/c$ & $W^*_{36}$ & M-P & M-S & I-P & I-S & X-P & X-S\\\midrule
+\endfirsthead
+\multicolumn{9}{l}{Bảng~\thetable\ (tiếp theo)}\\\toprule
+Instance & $n/m/c$ & $W^*_{36}$ & M-P & M-S & I-P & I-S & X-P & X-S\\\midrule
+\endhead
+\midrule\multicolumn{9}{r}{Còn tiếp ở trang sau}\\\endfoot
+\bottomrule\endlastfoot
+\reportrows{detail_1993.tex}
+\end{longtable}
+
+\begin{longtable}{@{}llrrrrrrr@{}}
+\caption{Kết quả chi tiết của bộ 2013: thời gian và trạng thái chứng nhận của một lượt.}\label{tab:detail2013}\\
+\toprule
+ID & $n/m/c$ & $W^*_{36}$ & M-P & M-S & I-P & I-S & X-P & X-S\\\midrule
+\endfirsthead
+\multicolumn{9}{l}{Bảng~\thetable\ (tiếp theo)}\\\toprule
+ID & $n/m/c$ & $W^*_{36}$ & M-P & M-S & I-P & I-S & X-P & X-S\\\midrule
+\endhead
+\midrule\multicolumn{9}{r}{Còn tiếp ở trang sau}\\\endfoot
+\bottomrule\endlastfoot
+\reportrows{detail_2013.tex}
+\end{longtable}
+\endgroup
+
+\clearpage
 \begin{thebibliography}{99}
 \bibitem{zheng2024}
 Z.~Zheng, S.~Cherif, R.~S.~Shibasaki,
@@ -1044,5 +1242,10 @@ N.~Manthey, T.~Philipp, P.~Steinke,
 A more compact translation of pseudo-boolean constraints into CNF such that generalized arc consistency is maintained,
 in: KI 2014: Advances in Artificial Intelligence,
 LNCS, vol.~8736, Springer, 2014, pp.~123--134.
+
+\bibitem{cnsplots}
+F.~Rashidi, cnsplots: publication-ready scientific visualizations,
+version 0.8.0, \url{https://cnsplots.farid.one/latest/}.
+Sử dụng để tạo các biểu đồ từ kết quả chạy 36 giây, truy cập ngày 29/11/2026.
 \end{thebibliography}
 \end{document}

@@ -1,15 +1,20 @@
-"""CNF construction with exact staircase/order encoding and a pairwise baseline.
+"""CNF construction with staircase, binary and pairwise encodings.
 
 Each station threshold Q[i,k] means station_i <= k. Each time threshold
 B[i,t] means start_i <= t. Monotonic thresholds produce the staircase.
 The activity A[i,t] is equivalent to B[i,t] AND NOT B[i,t-duration_i].
+Binary variables use bit vectors and derive these thresholds by comparison.
 """
 
 from __future__ import annotations
+from functools import cache
 from itertools import combinations
 from dataclasses import dataclass
 from typing import Iterable
 from .model import Instance, Schedule
+
+
+ENCODINGS = ("staircase", "pairwise", "binary")
 
 
 class VariablePool:
@@ -83,15 +88,15 @@ class Encoded:
     starts: dict[tuple[int, int], int]
 
     def decode(self, model: list[int]) -> Schedule:
-        positives = {lit for lit in model if lit > 0}
+        literals = set(model)
         n = self.instance.n
-        if self.encoding == "staircase":
+        if self.encoding != "pairwise":
             station_values = tuple(
                 next(
                     (
                         k
                         for k in range(self.instance.stations - 1)
-                        if self.stations[(i, k)] in positives
+                        if self.stations[(i, k)] in literals
                     ),
                     self.instance.stations - 1,
                 )
@@ -102,7 +107,7 @@ class Encoded:
                     (
                         t
                         for t in range(self.instance.cycle - self.instance.durations[i])
-                        if self.starts[(i, t)] in positives
+                        if self.starts[(i, t)] in literals
                     ),
                     self.instance.cycle - self.instance.durations[i],
                 )
@@ -113,7 +118,7 @@ class Encoded:
                 next(
                     k
                     for k in range(self.instance.stations)
-                    if self.stations[(i, k)] in positives
+                    if self.stations[(i, k)] in literals
                 )
                 for i in range(n)
             )
@@ -121,33 +126,82 @@ class Encoded:
                 next(
                     t
                     for t in range(self.instance.cycle - self.instance.durations[i] + 1)
-                    if self.starts[(i, t)] in positives
+                    if self.starts[(i, t)] in literals
                 )
                 for i in range(n)
             )
         return Schedule(station_values, start_values)
 
 
+def binary_thresholds(formula: Formula, name: str, task: int, upper: int) -> list[int]:
+    """Encode an integer in [0, upper] and expose literals for value <= k."""
+    pool = formula.pool
+    width = upper.bit_length()
+    bits = [pool.new(name, task, bit) for bit in range(width)]
+
+    @cache
+    def le(size, limit):
+        if limit == (1 << size) - 1:
+            return True
+        if size == 1:
+            return -bits[0]
+        high = 1 << (size - 1)
+        suffix = le(size - 1, limit % high)
+        msb_clear = -bits[size - 1]
+        if suffix is True:
+            return True if limit >= high else msb_clear
+        threshold = pool.new(name + "_le", task, size, limit)
+        if limit >= high:
+            # The high bit is clear or the suffix is within the limit.
+            formula.add(-msb_clear, threshold)
+            formula.add(-suffix, threshold)
+            formula.add(-threshold, msb_clear, suffix)
+        else:
+            formula.add(-threshold, msb_clear)
+            formula.add(-threshold, suffix)
+            formula.add(threshold, -msb_clear, -suffix)
+        return threshold
+
+    formula.add(le(width, upper))
+    thresholds = [le(width, k) for k in range(upper)]
+    le.cache_clear()
+    return thresholds
+
+
 def encode(instance: Instance, encoding: str = "staircase") -> Encoded:
-    if encoding not in {"staircase", "pairwise"}:
-        raise ValueError("encoding must be 'staircase' or 'pairwise'")
+    if encoding not in ENCODINGS:
+        raise ValueError(f"Unknown encoding {encoding!r}. Choose from {ENCODINGS}")
     n, m, c = instance.n, instance.stations, instance.cycle
     f = Formula()
     p = f.pool
     a = {(i, t): p.new("active", i, t) for i in range(n) for t in range(c)}
-    if encoding == "staircase":
-        q = {(i, k): p.new("station_le", i, k) for i in range(n) for k in range(m - 1)}
-        b = {
-            (i, t): p.new("start_le", i, t)
-            for i in range(n)
-            for t in range(c - instance.durations[i])
-        }
+    if encoding != "pairwise":
+        if encoding == "binary":
+            q = {
+                (i, k): lit
+                for i in range(n)
+                for k, lit in enumerate(binary_thresholds(f, "station_bit", i, m - 1))
+            }
+            b = {
+                (i, t): lit
+                for i, duration in enumerate(instance.durations)
+                for t, lit in enumerate(binary_thresholds(f, "start_bit", i, c - duration))
+            }
+        else:
+            q = {
+                (i, k): p.new("station_le", i, k) for i in range(n) for k in range(m - 1)
+            }
+            b = {
+                (i, t): p.new("start_le", i, t)
+                for i in range(n)
+                for t in range(c - instance.durations[i])
+            }
+            for i in range(n):
+                for k in range(m - 2):
+                    f.add(-q[i, k], q[i, k + 1])
+                for t in range(c - instance.durations[i] - 1):
+                    f.add(-b[i, t], b[i, t + 1])
         for i in range(n):
-            for k in range(m - 2):
-                f.add(-q[i, k], q[i, k + 1])
-            for t in range(c - instance.durations[i] - 1):
-                f.add(-b[i, t], b[i, t + 1])
-
             def le(t):
                 if t < 0:
                     return False

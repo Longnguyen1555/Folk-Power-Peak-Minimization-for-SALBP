@@ -27,9 +27,9 @@ def test_exact_97_matrix_and_resume(tmp_path, monkeypatch):
     )
     calls = []
 
-    def execute(path, method, encoding, objective, cutoff):
+    def execute(path, method, encoding, objective, cutoff, sat_backend):
         calls.append((path, method, encoding, objective, cutoff))
-        return {"status": "OPTIMAL", "peak": 1, "backend": "pysat:cadical195"}
+        return {"status": "OPTIMAL", "peak": 1, "backend": f"pysat:{sat_backend}"}
 
     monkeypatch.setattr(experiment_matrix, "execute", execute)
     output = tmp_path / "matrix.csv"
@@ -44,7 +44,7 @@ def test_exact_97_matrix_and_resume(tmp_path, monkeypatch):
         "pairwise",
         "staircase",
         "--time-limit",
-        "3600",
+        "36",
         "--repeat",
         "1",
         "--resume",
@@ -55,7 +55,7 @@ def test_exact_97_matrix_and_resume(tmp_path, monkeypatch):
     assert len(calls) == 97 * 3 * 2
     assert {x[1] for x in calls} == {"multiple_sat", "incremental_sat", "binary_sat"}
     assert {x[2] for x in calls} == {"pairwise", "staircase"}
-    assert all(x[3:] == ("peak", 3600.0) for x in calls)
+    assert all(x[3:] == ("peak", 36.0) for x in calls)
     experiment_matrix.main(args)
     assert len(calls) == 582
     with output.open(newline="") as fp:

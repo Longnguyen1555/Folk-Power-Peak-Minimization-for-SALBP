@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Isolated process benchmark with a hard wall-clock cutoff per run.
+"""Isolated process benchmark with a 36-second wall-clock cutoff per run.
 
 Unlike running RC2 in-process, subprocess timeout can stop any backend.
 Every status and metric comes from the JSON-returning validated solver.
@@ -10,7 +10,6 @@ import csv
 import glob
 import hashlib
 import json
-import math
 import subprocess
 import sys
 import time
@@ -19,19 +18,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from salb3pm.backends import CADICAL, SAT_BACKENDS
+from salb3pm.cnf import ENCODINGS
 from salb3pm.processes import run_command
+from salb3pm.results import METHODS, OBJECTIVES, normalized_objective
 
-METHODS = (
-    "multiple_sat",
-    "incremental_sat",
-    "binary_sat",
-    "paper_cuts",
-    "maxsat",
-    "gurobi",
-    "cplex",
-    "pb",
-    "cpsat",
-)
+SAT_METHODS = {"multiple_sat", "incremental_sat", "binary_sat", "paper_cuts", "maxsat"}
+NATIVE_METHODS = {"gurobi", "cplex", "cpsat"}
 FIELDS = [
     "instance",
     "instance_file",
@@ -67,6 +60,7 @@ KEY_FIELDS = (
     "time_limit_s",
 )
 DEFAULT_METHODS = ["multiple_sat", "incremental_sat", "maxsat"]
+MATRIX_TIME_LIMIT_S = 36.0
 
 
 def display_status(status):
@@ -110,7 +104,11 @@ def metrics_from_result(data, wall, status=None, message=None):
 
 
 def row_key(row):
-    return tuple(str(row[field]) for field in KEY_FIELDS)
+    key = tuple(str(row[field]) for field in KEY_FIELDS)
+    if row["method"] in SAT_METHODS:
+        backend = row["backend"].rsplit(":", 1)[-1].rsplit("/", 1)[-1]
+        return (*key, backend)
+    return key
 
 
 def manifest_paths(filename):
@@ -126,7 +124,7 @@ def manifest_paths(filename):
     return paths
 
 
-def execute(path, method, encoding, objective, cutoff):
+def execute(path, method, encoding, objective, cutoff, sat_backend=None):
     cmd = [
         sys.executable,
         "-m",
@@ -142,6 +140,8 @@ def execute(path, method, encoding, objective, cutoff):
         "--time-limit",
         str(cutoff),
     ]
+    if sat_backend is not None:
+        cmd.extend(["--sat-backend", sat_backend])
     with tempfile.TemporaryDirectory(prefix="salb3pm-") as directory:
         progress = Path(directory) / "progress.json"
         cmd.extend(["--progress-out", str(progress)])
@@ -181,6 +181,8 @@ def main(argv=None):
                 "datasets",
                 "methods",
                 "encodings",
+                "method_encodings",
+                "sat_backends",
                 "objective",
                 "time_limit",
                 "repeat",
@@ -189,9 +191,9 @@ def main(argv=None):
             }
             if not isinstance(settings, dict) or set(settings) - allowed:
                 raise ValueError(
-                    "Unknown configuration keys; use datasets/methods/encodings/objective/time_limit/repeat/out/resume"
+                    "Unknown configuration keys; use " + ", ".join(sorted(allowed))
                 )
-            for key in ("datasets", "methods", "encodings"):
+            for key in ("datasets", "methods", "encodings", "sat_backends"):
                 if key in settings and (
                     not isinstance(settings[key], list)
                     or not settings[key]
@@ -228,15 +230,27 @@ def main(argv=None):
     ap.add_argument(
         "--encodings",
         nargs="+",
-        choices=("pairwise", "staircase"),
-        default=settings.get("encodings", ["pairwise", "staircase"]),
+        choices=ENCODINGS,
+        help="Override the configured encodings for every selected non-native method",
     )
-    ap.add_argument("--objective", default=settings.get("objective", "peak"))
     ap.add_argument(
-        "--time-limit", type=float, default=settings.get("time_limit", 3600.0)
+        "--sat-backends",
+        nargs="+",
+        choices=SAT_BACKENDS,
+        default=settings.get("sat_backends", [CADICAL]),
+        help="PySAT oracles for SAT and RC2 MaxSAT runs",
+    )
+    ap.add_argument(
+        "--objective", choices=OBJECTIVES, default=settings.get("objective", "peak")
+    )
+    ap.add_argument(
+        "--time-limit",
+        type=float,
+        default=settings.get("time_limit", MATRIX_TIME_LIMIT_S),
+        help="Fixed at 36 seconds per run",
     )
     ap.add_argument("--repeat", type=int, default=settings.get("repeat", 1))
-    ap.add_argument("--out", default=settings.get("out", "experiments/results.csv"))
+    ap.add_argument("--out", default=settings.get("out", "experiments/results_36s.csv"))
     ap.add_argument(
         "--resume",
         action=argparse.BooleanOptionalAction,
@@ -252,21 +266,34 @@ def main(argv=None):
     try:
         args.time_limit = float(args.time_limit)
     except (TypeError, ValueError):
-        ap.error("time_limit must be a finite positive number")
-    if (
-        not math.isfinite(args.time_limit)
-        or args.time_limit <= 0
-        or not isinstance(args.repeat, int)
-        or isinstance(args.repeat, bool)
-        or args.repeat <= 0
-    ):
-        ap.error("--time-limit and --repeat must be positive")
+        ap.error("Matrix runs require a 36-second time limit")
+    if args.time_limit != MATRIX_TIME_LIMIT_S:
+        ap.error("Matrix runs require a 36-second time limit")
+    if type(args.repeat) is not int or args.repeat <= 0:
+        ap.error("--repeat must be a positive integer")
     if not isinstance(args.resume, bool):
         ap.error("resume must be true or false")
+    if args.objective not in OBJECTIVES:
+        ap.error("Invalid objective in configuration")
+    default_encodings = args.encodings or settings.get("encodings", ["pairwise", "staircase"])
     if any(method not in METHODS for method in args.methods) or any(
-        enc not in ("pairwise", "staircase") for enc in args.encodings
+        enc not in ENCODINGS for enc in default_encodings
     ):
         ap.error("Invalid method or encoding in configuration")
+    method_encodings = settings.get("method_encodings", {})
+    if not isinstance(method_encodings, dict):
+        ap.error("method_encodings must map method names to lists of encodings")
+    for method, encodings in method_encodings.items():
+        if method not in METHODS or method in NATIVE_METHODS:
+            ap.error(f"method_encodings does not support method {method!r}")
+        if (
+            not isinstance(encodings, list)
+            or not encodings
+            or any(encoding not in ENCODINGS for encoding in encodings)
+        ):
+            ap.error(f"method_encodings for {method!r} must list valid encodings")
+    if any(backend not in SAT_BACKENDS for backend in args.sat_backends):
+        ap.error("Invalid SAT backend in configuration")
     if args.instances and args.datasets:
         ap.error("Use positional instances OR --datasets")
     inputs = (
@@ -299,22 +326,32 @@ def main(argv=None):
             raise ValueError("No .3pm instances found in the selected datasets")
     except (ValueError, KeyError, OSError) as exc:
         ap.error(str(exc))
-    planned = (
-        sum(
-            1 if method in ("gurobi", "cplex", "cpsat") else len(args.encodings)
-            for method in args.methods
-        )
-        * len(paths)
-        * args.repeat
+    encodings_by_method = {
+        method: ["native"]
+        if method in NATIVE_METHODS
+        else args.encodings or method_encodings.get(method, default_encodings)
+        for method in args.methods
+    }
+    configurations = dict.fromkeys(
+        (method, encoding, sat_backend)
+        for method, encodings in encodings_by_method.items()
+        for encoding in encodings
+        for sat_backend in (args.sat_backends if method in SAT_METHODS else [None])
     )
+    planned = len(configurations) * len(paths) * args.repeat
     print(
         f"Matrix: {len(paths)} instances x {len(args.methods)} methods; {planned} runs; limit={args.time_limit:g}s",
         flush=True,
     )
     print(
-        f"Methods: {', '.join(args.methods)}; encodings: {', '.join(args.encodings)}; objective: {args.objective}",
+        f"Methods: {', '.join(args.methods)}; "
+        f"SAT backends: {', '.join(args.sat_backends)}; objective: {args.objective}",
         flush=True,
     )
+    encoding_summary = "; ".join(
+        f"{method}={', '.join(encodings)}" for method, encodings in encodings_by_method.items()
+    )
+    print(f"Encodings by method: {encoding_summary}", flush=True)
     if args.dry_run:
         print(f"Output: {args.out}; resume={args.resume}; no solvers launched")
         return
@@ -335,11 +372,18 @@ def main(argv=None):
                     ap.error(
                         "Existing CSV contains an incomplete row; repair it before resuming"
                     )
+                try:
+                    time_limit = float(row["time_limit_s"])
+                except ValueError:
+                    ap.error("Existing CSV has an invalid time limit; choose a new output file")
+                if time_limit != MATRIX_TIME_LIMIT_S:
+                    ap.error("Existing CSV has a non-36-second time limit; choose a new output file")
+                row["time_limit_s"] = time_limit
                 completed.add(row_key(row))
     elif out.exists() and out.stat().st_size > 0:
         ap.error("Output exists; use --resume or a new --out path")
     print(
-        f"{'Instance':25} {'Method':16} {'Encoding':10} {'Run':>3} {'Runtime(s)':>11} {'Variables':>10} {'Clauses':>10} {'Constraints':>11} {'Status':>8}",
+        f"{'Instance':25} {'Method':16} {'Encoding':10} {'SAT backend':11} {'Run':>3} {'Runtime(s)':>11} {'Variables':>10} {'Clauses':>10} {'Constraints':>11} {'Status':>8}",
         flush=True,
     )
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -349,57 +393,64 @@ def main(argv=None):
         if not append:
             writer.writeheader()
             fp.flush()
+        constant_objective = normalized_objective(args.objective) == "total_energy"
         for path in paths:
-            for method in args.methods:
-                for enc in (
-                    ["native"]
-                    if method in ("gurobi", "cplex", "cpsat")
-                    else args.encodings
-                ):
-                    for rep in range(args.repeat):
-                        row = {
-                            "instance": Path(path).name,
-                            "instance_file": path,
-                            "method": method,
-                            "encoding": enc,
-                            "objective": args.objective,
-                            "repeat": rep + 1,
-                            "time_limit_s": args.time_limit,
-                        }
-                        key = row_key(row)
-                        if key in completed:
-                            skipped += 1
-                            continue
-                        row.update(
-                            execute(
-                                path,
-                                method,
-                                "staircase" if enc == "native" else enc,
-                                args.objective,
-                                args.time_limit,
-                            )
+            for method, enc, sat_backend in configurations:
+                backend = ""
+                if sat_backend:
+                    uses_rc2 = method == "maxsat" and not constant_objective
+                    backend = f"pysat:RC2/{sat_backend}" if uses_rc2 else f"pysat:{sat_backend}"
+                for rep in range(1, args.repeat + 1):
+                    row = {
+                        "instance": Path(path).name,
+                        "instance_file": path,
+                        "method": method,
+                        "encoding": enc,
+                        "objective": args.objective,
+                        "repeat": rep,
+                        "time_limit_s": args.time_limit,
+                        "backend": backend,
+                    }
+                    key = row_key(row)
+                    if key in completed:
+                        skipped += 1
+                        continue
+                    row.update(
+                        execute(
+                            path,
+                            method,
+                            "staircase" if enc == "native" else enc,
+                            args.objective,
+                            args.time_limit,
+                            sat_backend,
                         )
-                        raw_status = row.get("solver_status", row["status"])
-                        row["solver_status"] = raw_status
-                        row["optimality_proven"] = raw_status == "OPTIMAL"
-                        row["runtime_s"] = row.get("runtime_s", row.get("wall_time_s"))
-                        row["status"] = display_status(raw_status)
-                        runtime = (
-                            f"{row['runtime_s']:.3f}"
-                            if row["runtime_s"] is not None
-                            else "N/A"
-                        )
-                        variables = row.get("variables")
-                        clauses = row.get("clauses")
-                        constraints = row.get("constraints")
-                        print(
-                            f"{Path(path).name:25} {method:16} {enc:10} {rep+1:>3} {runtime:>11} {str(variables) if variables is not None else 'N/A':>10} {str(clauses) if clauses is not None else 'N/A':>10} {str(constraints) if constraints is not None else 'N/A':>11} {row['status']:>8}",
-                            flush=True,
-                        )
-                        writer.writerow(row)
-                        fp.flush()
-                        completed.add(key)
-                        written += 1
+                    )
+                    # A cutoff can happen before the child publishes its backend.
+                    row["backend"] = row["backend"] or backend
+                    raw_status = row.get("solver_status", row["status"])
+                    row["solver_status"] = raw_status
+                    row["optimality_proven"] = raw_status == "OPTIMAL"
+                    row["runtime_s"] = row.get("runtime_s", row.get("wall_time_s"))
+                    row["status"] = display_status(raw_status)
+                    runtime = (
+                        f"{row['runtime_s']:.3f}"
+                        if row["runtime_s"] is not None
+                        else "N/A"
+                    )
+                    variables = row.get("variables")
+                    clauses = row.get("clauses")
+                    constraints = row.get("constraints")
+                    print(
+                        f"{row['instance']:25} {method:16} {enc:10} {sat_backend or '-':11} "
+                        f"{rep:>3} {runtime:>11} {str(variables) if variables is not None else 'N/A':>10} "
+                        f"{str(clauses) if clauses is not None else 'N/A':>10} "
+                        f"{str(constraints) if constraints is not None else 'N/A':>11} {row['status']:>8}",
+                        flush=True,
+                    )
+                    writer.writerow(row)
+                    fp.flush()
+                    completed.add(row_key(row))
+                    written += 1
     print(f"Wrote {written} rows; skipped {skipped} existing runs: {out}")
 
 

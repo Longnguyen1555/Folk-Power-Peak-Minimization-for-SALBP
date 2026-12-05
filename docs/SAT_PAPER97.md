@@ -8,7 +8,7 @@ names, durations, powers, station/cycle parameters and precedence relations.
 From the repository root, run:
 
 ```bash
-bash scripts/run_sat_paper97.sh /path/to/original_97_instances 3600 1
+bash scripts/run_sat_paper97.sh /path/to/original_97_instances 36 1
 ```
 
 The configuration matrix is:
@@ -21,18 +21,15 @@ The configuration matrix is:
 
 All use CaDiCaL195, binary objective circuits and objective `peak`.
 One repetition gives **97 x 3 x 2 = 582 runs**. Three repetitions give 1,746.
-Each run has a 3,600-second subprocess budget including startup. Worst-case sequential duration for
-one repetition is approximately 582 hours, so start with a short pilot if needed.
+Each run has a 36-second subprocess budget including startup. A repetition in
+which every run reaches the limit takes about 5.8 hours before process cleanup.
 
 Optional parameters:
 
 ```bash
 # Use an installed Python/venv; record the original source URL/archive.
 PYTHON=python PAPER97_SOURCE='original dataset URL or archive ID' \
-  bash scripts/run_sat_paper97.sh /path/to/original_97_instances 3600 3 experiments/sat97.csv
-
-# Short pilot on the same complete matrix, stored separately.
-bash scripts/run_sat_paper97.sh /path/to/original_97_instances 60 1 experiments/sat97_pilot.csv
+  bash scripts/run_sat_paper97.sh /path/to/original_97_instances 36 3 experiments/sat97_36s.csv
 ```
 
 The launcher checks exactly 97 uniquely named files and the nine `(n,m,c)`
@@ -52,11 +49,11 @@ The equivalent underlying matrix command is:
 
 ```bash
 python3 -u scripts/experiment_matrix.py \
-  --manifest experiments/sat_paper97_3600s_r1.instances.json \
+  --manifest experiments/sat_paper97_36s_r1.instances.json \
   --methods multiple_sat incremental_sat binary_sat \
   --encodings pairwise staircase \
-  --objective peak --time-limit 3600 --repeat 1 --resume \
-  --out experiments/sat_paper97_3600s_r1.csv
+  --objective peak --repeat 1 --resume \
+  --out experiments/sat_paper97_36s_r1.csv
 ```
 
 The supplied repository does not currently include an authenticated 97-instance

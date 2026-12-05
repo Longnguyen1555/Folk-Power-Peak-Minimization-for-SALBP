@@ -76,7 +76,7 @@ def test_pb_status_and_model_parser():
 def test_full_matrix_plan(capsys):
     root = Path(__file__).resolve().parents[1]
     matrix.main(["--config", str(root / "configs/matrix_all_1993.json"), "--dry-run"])
-    assert "1950 runs; limit=30s" in capsys.readouterr().out
+    assert "1950 runs; limit=36s" in capsys.readouterr().out
 
 
 def test_process_timeout_captures_partial_output():
