@@ -1,2 +1,0 @@
-instance,instance_file,method,encoding,objective,repeat,time_limit_s,status,solver_status,optimality_proven,runtime_s,wall_time_s,solve_time_s,peak,total_energy,station_peak_sum,variables,clauses,constraints,iterations,solver_instances,backend,proof,message
-BOWMAN8-1.3pm,C:\Users\Long\Downloads\Folk-Power-Peak-Minimization-for-SALBP\benchmarks\1993\BOWMAN8-1.3pm,gurobi,native,peak,1,36.0,SAT,OPTIMAL,True,4.094,4.094,2.703,82,1775,114,182,,2428,1,1,gurobipy:MIP,Gurobi MIP optimum certificate,

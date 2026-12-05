@@ -1,10 +1,12 @@
 # Core dependencies for SAT/MaxSAT/PB-based solvers
 python-sat[pblib]>=1.8.dev0
+pytest>=7.0
+
 
 # Dependency for CP-SAT solver
 ortools>=9.6
 
 # Optional dependencies for ILP solvers (commercial/academic licenses may be required)
-# gurobipy>=10.0
-# cplex>=22.1
-# pyscipopt>=4.0
+gurobipy>=10.0
+cplex>=22.1
+pyscipopt>=4.0
