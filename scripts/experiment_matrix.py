@@ -14,6 +14,9 @@ import subprocess
 import sys
 import time
 import tempfile
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import closing
+from itertools import islice
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -169,6 +172,48 @@ def execute(path, method, encoding, objective, cutoff, sat_backend=None):
         return metrics_from_result(data, wall)
 
 
+def execute_row(row, sat_backend):
+    backend = row["backend"]
+    encoding = row["encoding"]
+    row.update(
+        execute(
+            row["instance_file"],
+            row["method"],
+            "staircase" if encoding == "native" else encoding,
+            row["objective"],
+            row["time_limit_s"],
+            sat_backend,
+        )
+    )
+    # A cutoff can happen before the child publishes its backend.
+    row["backend"] = row["backend"] or backend
+    raw_status = row.get("solver_status", row["status"])
+    row["solver_status"] = raw_status
+    row["optimality_proven"] = raw_status == "OPTIMAL"
+    row["runtime_s"] = row.get("runtime_s", row.get("wall_time_s"))
+    row["status"] = display_status(raw_status)
+    return row, sat_backend
+
+
+def completed_rows(rows, workers):
+    if workers == 1:
+        for row, sat_backend in rows:
+            yield execute_row(row, sat_backend)
+        return
+
+    # The threads supervise child solver processes. Keep only one job per slot
+    # in flight so an interruption does not leave a queue of solver launches.
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        pending = {executor.submit(execute_row, *job) for job in islice(rows, workers)}
+        while pending:
+            # Poll so Ctrl+C is responsive while waiting on Windows.
+            done, pending = wait(pending, timeout=0.25, return_when=FIRST_COMPLETED)
+            for future in done:
+                yield future.result()
+                for job in islice(rows, 1):
+                    pending.add(executor.submit(execute_row, *job))
+
+
 def main(argv=None):
     preliminary = argparse.ArgumentParser(add_help=False)
     preliminary.add_argument("--config")
@@ -186,6 +231,7 @@ def main(argv=None):
                 "objective",
                 "time_limit",
                 "repeat",
+                "workers",
                 "out",
                 "resume",
             }
@@ -250,6 +296,12 @@ def main(argv=None):
         help="Fixed at 36 seconds per run",
     )
     ap.add_argument("--repeat", type=int, default=settings.get("repeat", 1))
+    ap.add_argument(
+        "--workers",
+        type=int,
+        default=settings.get("workers", 1),
+        help="Maximum solver runs at once (default: 1)",
+    )
     ap.add_argument("--out", default=settings.get("out", "experiments/results_36s.csv"))
     ap.add_argument(
         "--resume",
@@ -271,6 +323,8 @@ def main(argv=None):
         ap.error("Matrix runs require a 36-second time limit")
     if type(args.repeat) is not int or args.repeat <= 0:
         ap.error("--repeat must be a positive integer")
+    if type(args.workers) is not int or args.workers <= 0:
+        ap.error("--workers must be a positive integer")
     if not isinstance(args.resume, bool):
         ap.error("resume must be true or false")
     if args.objective not in OBJECTIVES:
@@ -340,7 +394,8 @@ def main(argv=None):
     )
     planned = len(configurations) * len(paths) * args.repeat
     print(
-        f"Matrix: {len(paths)} instances x {len(args.methods)} methods; {planned} runs; limit={args.time_limit:g}s",
+        f"Matrix: {len(paths)} instances x {len(args.methods)} methods; "
+        f"{planned} runs; limit={args.time_limit:g}s; workers={args.workers}",
         flush=True,
     )
     print(
@@ -387,12 +442,8 @@ def main(argv=None):
         flush=True,
     )
     out.parent.mkdir(parents=True, exist_ok=True)
-    written = skipped = 0
-    with out.open("a" if append else "w", encoding="utf8", newline="") as fp:
-        writer = csv.DictWriter(fp, fieldnames=FIELDS)
-        if not append:
-            writer.writeheader()
-            fp.flush()
+
+    def pending_rows():
         constant_objective = normalized_objective(args.objective) == "total_energy"
         for path in paths:
             for method, enc, sat_backend in configurations:
@@ -411,47 +462,34 @@ def main(argv=None):
                         "time_limit_s": args.time_limit,
                         "backend": backend,
                     }
-                    key = row_key(row)
-                    if key in completed:
-                        skipped += 1
-                        continue
-                    row.update(
-                        execute(
-                            path,
-                            method,
-                            "staircase" if enc == "native" else enc,
-                            args.objective,
-                            args.time_limit,
-                            sat_backend,
-                        )
-                    )
-                    # A cutoff can happen before the child publishes its backend.
-                    row["backend"] = row["backend"] or backend
-                    raw_status = row.get("solver_status", row["status"])
-                    row["solver_status"] = raw_status
-                    row["optimality_proven"] = raw_status == "OPTIMAL"
-                    row["runtime_s"] = row.get("runtime_s", row.get("wall_time_s"))
-                    row["status"] = display_status(raw_status)
-                    runtime = (
-                        f"{row['runtime_s']:.3f}"
-                        if row["runtime_s"] is not None
-                        else "N/A"
-                    )
-                    variables = row.get("variables")
-                    clauses = row.get("clauses")
-                    constraints = row.get("constraints")
-                    print(
-                        f"{row['instance']:25} {method:16} {enc:10} {sat_backend or '-':11} "
-                        f"{rep:>3} {runtime:>11} {str(variables) if variables is not None else 'N/A':>10} "
-                        f"{str(clauses) if clauses is not None else 'N/A':>10} "
-                        f"{str(constraints) if constraints is not None else 'N/A':>11} {row['status']:>8}",
-                        flush=True,
-                    )
-                    writer.writerow(row)
-                    fp.flush()
-                    completed.add(row_key(row))
-                    written += 1
-    print(f"Wrote {written} rows; skipped {skipped} existing runs: {out}")
+                    if row_key(row) not in completed:
+                        yield row, sat_backend
+
+    written = 0
+    with (
+        out.open("a" if append else "w", encoding="utf8", newline="") as fp,
+        closing(completed_rows(pending_rows(), min(args.workers, planned))) as results,
+    ):
+        writer = csv.DictWriter(fp, fieldnames=FIELDS)
+        if not append:
+            writer.writeheader()
+            fp.flush()
+        for row, sat_backend in results:
+            writer.writerow(row)
+            fp.flush()
+            written += 1
+            runtime = f"{row['runtime_s']:.3f}" if row["runtime_s"] is not None else "N/A"
+            variables = row.get("variables")
+            clauses = row.get("clauses")
+            constraints = row.get("constraints")
+            print(
+                f"{row['instance']:25} {row['method']:16} {row['encoding']:10} {sat_backend or '-':11} "
+                f"{row['repeat']:>3} {runtime:>11} {str(variables) if variables is not None else 'N/A':>10} "
+                f"{str(clauses) if clauses is not None else 'N/A':>10} "
+                f"{str(constraints) if constraints is not None else 'N/A':>11} {row['status']:>8}",
+                flush=True,
+            )
+    print(f"Wrote {written} rows; skipped {planned - written} existing runs: {out}")
 
 
 if __name__ == "__main__":

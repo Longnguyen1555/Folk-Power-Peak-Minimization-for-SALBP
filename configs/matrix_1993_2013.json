@@ -6,6 +6,7 @@
   "objective": "peak",
   "time_limit": 36,
   "repeat": 1,
+  "workers": 4,
   "resume": true,
   "out": "experiments/matrix_1993_2013_36s.csv"
 }

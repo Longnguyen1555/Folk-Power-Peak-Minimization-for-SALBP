@@ -4,6 +4,7 @@ import csv
 import json
 from pathlib import Path
 import subprocess
+from threading import Event
 
 import pytest
 
@@ -29,6 +30,7 @@ def test_config_and_cli_overrides_dry_run(tmp_path, monkeypatch, capsys):
                 "encodings": ["pairwise", "staircase"],
                 "method_encodings": {"multiple_sat": ["pairwise", "binary"]},
                 "time_limit": 36,
+                "workers": 4,
                 "out": str(output),
             }
         )
@@ -56,7 +58,55 @@ def test_config_and_cli_overrides_dry_run(tmp_path, monkeypatch, capsys):
     assert "4 runs; limit=36s" in text
     assert "multiple_sat, incremental_sat" in text
     assert "multiple_sat=staircase" in text
+    assert "workers=4" in text
+    matrix.main(["--config", str(config), "--workers", "2", "--dry-run"])
+    assert "workers=2" in capsys.readouterr().out
     assert not output.exists()
+
+
+@pytest.mark.parametrize("workers", [0, 1.5, True])
+def test_matrix_rejects_invalid_worker_count(tmp_path, capsys, workers):
+    config = tmp_path / "matrix.json"
+    config.write_text(json.dumps({"workers": workers}), encoding="utf8")
+    with pytest.raises(SystemExit) as caught:
+        matrix.main([str(tiny_instance(tmp_path)), "--config", str(config), "--dry-run"])
+    assert caught.value.code == 2
+    assert "--workers must be a positive integer" in capsys.readouterr().err
+
+
+def test_parallel_matrix_writes_finished_run_before_earlier_run(tmp_path, monkeypatch):
+    first = tiny_instance(tmp_path)
+    second = first.with_name("z.3pm")
+    second.write_bytes(first.read_bytes())
+    output = tmp_path / "results.csv"
+    second_written = Event()
+    args = [
+        str(first), str(second), "--methods", "multiple_sat",
+        "--encodings", "staircase", "--workers", "2", "--out", str(output),
+    ]
+
+    def execute(path, *args):
+        if Path(path) == first:
+            assert second_written.wait(5), "second run must be saved while first runs"
+        return {"status": "OPTIMAL", "runtime_s": 1.0}
+
+    def check_write(message, **kwargs):
+        if message.startswith(second.name):
+            with output.open(newline="", encoding="utf8") as fp:
+                assert [row["instance"] for row in csv.DictReader(fp)] == [second.name]
+            second_written.set()
+
+    monkeypatch.setattr(matrix, "execute", execute)
+    monkeypatch.setattr(matrix, "print", check_write, raising=False)
+    matrix.main(args)
+    with output.open(newline="", encoding="utf8") as fp:
+        assert [row["instance"] for row in csv.DictReader(fp)] == [second.name, first.name]
+
+    def forbidden(*args):
+        pytest.fail("resume must skip the rows already written in parallel")
+
+    monkeypatch.setattr(matrix, "execute", forbidden)
+    matrix.main([*args, "--resume"])
 
 
 @pytest.mark.parametrize("source", ["config", "cli", "benchmark"])

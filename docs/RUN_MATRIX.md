@@ -18,6 +18,7 @@ The defaults in [matrix_1993_2013.json](../configs/matrix_1993_2013.json) are:
 | Objective | peak |
 | Time limit | 36 seconds per subprocess |
 | Repetitions | 1 |
+| Parallel runs | 4 |
 | Runs | 230 × (3 × 3 × 2 + 2) = 4,600 |
 
 Edit the JSON to choose datasets, methods, encodings, SAT backends,
@@ -47,6 +48,27 @@ PYTHON=python bash scripts/run_matrix.sh configs/my_matrix.json
 python -u scripts/experiment_matrix.py --config configs/matrix_1993_2013.json
 python -m salb3pm benchmark --config configs/matrix_1993_2013.json
 ```
+
+## Run independent jobs in parallel
+
+The default preset sets `"workers": 4`. Change `workers` in the JSON or pass
+`--workers` from the repository root. The command-line value takes precedence.
+
+```powershell
+python -m salb3pm benchmark --config configs/matrix_1993_2013.json --workers 4
+```
+
+Each run gets its own solver subprocess and 36-second wall-clock budget. The
+runner writes and flushes completed runs as they finish, so parallel output can
+have a different row order. On Ctrl+C, active solver processes can take up to
+their remaining budget and cleanup time to exit. Resume picks up runs without a
+saved row. Run only one matrix command per output CSV.
+
+On a 16 GB machine, start with four workers and try eight if RAM usage leaves
+room and throughput improves. CPU and memory contention can affect runtime and
+timeout counts. Use the same worker count when comparing benchmark results and
+record it alongside the machine configuration. Use one worker for timings in
+isolation.
 
 ## Other presets
 
